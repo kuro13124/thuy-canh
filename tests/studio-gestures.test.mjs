@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bindRoomGestures} from '../src/studio-world-gestures.js';
+
+function gestures(t){
+  const host=Object.assign(new EventTarget(),{style:{},setPointerCapture(){},matches:()=>false,querySelector:()=>null});
+  const events=[];
+  const callbacks=Object.fromEntries(['dragPlacement','endPlacement','cancelPlacement','tap','startMulti','twist']
+    .map(name=>[name,(...args)=>events.push([name,...args])]));
+  const oldWindow=globalThis.window;
+  globalThis.window=new EventTarget();
+  const dispose=bindRoomGestures(host,{...callbacks,mode:()=>'place'});
+  t.after(()=>{dispose();if(oldWindow)globalThis.window=oldWindow;else delete globalThis.window;});
+  function send(type,x,y,id=1){
+    host.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),{clientX:x,clientY:y,pointerId:id,pointerType:'touch'}));
+  }
+  return {send,events};
+}
+
+test('placement uses the release coordinates even if the browser did not send a final pointermove',t=>{
+  const {send,events}=gestures(t);
+  send('pointerdown',10,10);send('pointermove',35,20);send('pointerup',52,19);
+  send('lostpointercapture',52,19);
+  assert.deepEqual(events,[['dragPlacement',35,20],['endPlacement',52,19,true]]);
+  events.length=0;
+  send('pointerdown',10,10);send('pointerup',32,30);
+  send('pointerdown',40,40);send('pointerup',42,41);
+  assert.deepEqual(events,[['endPlacement',32,30,true],['tap',42,41,'place']]);
+});
+
+test('a canceled or intercepted drag never produces a drop and two-finger rotation survives',t=>{
+  const {send,events}=gestures(t);
+  send('pointerdown',20,20);send('pointermove',30,20);send('pointercancel',30,20);
+  send('pointerdown',20,20);send('pointermove',33,20);send('pointerdown',72,20,2);
+  send('pointermove',69,42,2);send('pointerup',33,20);send('pointerup',69,42,2);
+  assert.deepEqual(events.map(([name])=>name),['dragPlacement','cancelPlacement','dragPlacement','startMulti','twist']);
+  assert.ok(events.at(-1)[1]<0);
+});

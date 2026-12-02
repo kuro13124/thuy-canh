@@ -1,0 +1,50 @@
+.studio dialog.immersive-stock-drawer {
+  inset:auto 0 max(10px,env(safe-area-inset-bottom)) 0;
+  margin:auto;
+  padding:0;
+  width:min(510px,calc(100% - 16px));
+  max-width:calc(100% - 16px);
+  max-height:min(48dvh,470px);
+  color:#eaf8f1;
+  border:1px solid #d6fff04d;
+  border-radius:23px;
+  background:linear-gradient(148deg,#375851f4,#183234f4 64%,#102b30f8);
+  box-shadow:0 16px 44px #00151562,inset 0 1px #e3fff536;
+  overflow:hidden;
+}
+.studio dialog.immersive-stock-drawer::backdrop {background:#0618151a;backdrop-filter:none;-webkit-backdrop-filter:none;}
+.studio .immersive-stock-drawer .modal-shell {padding:15px 14px 12px;max-height:inherit;box-sizing:border-box;}
+.studio .immersive-stock-drawer .modal-close {width:36px;height:36px;right:12px;top:11px;border-color:#b9e8df40;background:#193532;}
+.room-stock-content {display:flex;flex-direction:column;gap:9px;max-height:calc(min(48dvh,470px) - 29px);min-height:0;}
+.room-stock-head,.room-stock-tabs,.room-stock-filters,.room-stock-shop,.room-stock-target,.room-stock-row,.room-stock-move,.room-stock-static {display:flex;align-items:center;}
+.room-stock-head {min-height:31px;gap:12px;padding:0 37px 0 3px;justify-content:space-between;flex:none;}
+.studio .room-stock-head h2 {margin:0;color:#e8f8ef;font-size:21px;letter-spacing:-.04em;line-height:1.1;white-space:nowrap;}
+.room-stock-shop {gap:5px;min-height:32px;padding:4px 6px;border:0;background:transparent;color:#b7ead9;font:inherit;font-size:12px;font-weight:650;}
+.room-stock-tabs {align-self:flex-start;padding:3px;gap:2px;border-radius:11px;background:#0e2729c4;flex:none;}
+.room-stock-tabs button,.room-stock-filters button {min-height:32px;border:0;padding:5px 12px;color:#bfd7ce;font:inherit;font-size:13px;background:transparent;white-space:nowrap;border-radius:8px;}
+.room-stock-tabs button[aria-pressed="true"] {background:#b7e8d4;color:#123b31;font-weight:660;}
+.room-stock-filters {gap:5px;flex:none;overflow:auto;scrollbar-width:thin;}
+.room-stock-filters button {border:1px solid #a6dbce44;border-radius:16px;font-size:12px;min-height:30px;}
+.room-stock-filters button[aria-pressed="true"] {color:#f2fff6;background:#436c60;border-color:#7fa89b;}
+.room-stock-target {gap:9px;flex:none;color:#c5dbd2;font-size:12px;}
+.room-stock-target select {border:1px solid #779e9266;border-radius:8px;padding:5px 8px;background:#173237;color:#e5f6ed;font:inherit;}
+.room-stock-items {display:grid;gap:5px;overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;}
+.room-stock-row {min-height:55px;width:100%;gap:9px;min-width:0;border-radius:12px;background:#102929b8;border:1px solid #b8edd126;color:#e6f3e9;text-align:left;}
+.room-stock-row.held {padding:3px 10px 3px 5px;font:inherit;}
+.room-stock-row.placed {padding-right:5px;}
+.room-stock-row img,.room-stock-glyph {width:51px;height:44px;object-fit:contain;flex:0 0 51px;}
+.room-stock-glyph {display:grid;place-items:center;color:#a6dbcd;}
+.stock-item-text {flex:1;min-width:0;display:grid;gap:2px;line-height:1.25;}
+.stock-item-text b {font-size:14px;font-weight:610;}
+.stock-item-text small {font-size:11.5px;color:#acc8be;}
+.room-stock-move,.room-stock-static {flex:1;min-width:0;min-height:53px;gap:9px;padding:3px 7px 3px 5px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;}
+.replace-caption {color:#b3e3d1;font-size:12px;}
+.stock-recover {display:grid;place-items:center;width:42px;min-height:42px;color:#c6e8d9;border:1px solid #b8ddca33;border-radius:9px;background:#294741;}
+.stock-recover:disabled {opacity:.4;}
+.room-stock-empty {margin:0;padding:12px 3px 6px;color:#c6dcd1;font-size:14px;}
+@media (min-width:720px) and (min-aspect-ratio:1.1), (max-height:500px) and (min-aspect-ratio:1.3) {
+  .studio dialog.immersive-stock-drawer {inset:12px max(12px,env(safe-area-inset-right)) 12px auto;margin:auto 0;width:clamp(274px,33vw,370px);max-height:calc(100dvh - 24px);height:fit-content;}
+  .room-stock-content {max-height:calc(100dvh - 53px);}
+}
+@media(max-width:350px){.room-stock-head {gap:3px;}.studio .room-stock-head h2{font-size:18px;}.room-stock-shop {font-size:11px;}}
+

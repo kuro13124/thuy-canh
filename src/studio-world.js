@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import {mountAquarium,createRoomStage,createStudioModel,releaseStudioResources} from './aquarium.js';
+import {bindRoomGestures} from './studio-world-gestures.js';
+import {sandField} from './hardscape.js';
+import {studioRoomScene} from './studio-room-scene.js';
+import {studioItem} from './studio-inventory.js';
+import {ROOM_WIDTH,ROOM_DEPTH,roomFootprints} from './studio-room-layout.js';
+import {firstPersonCamera,localBounds,worldPoint,roomPoint,poseMatrix} from './studio-world-camera.js';
+import {furnitureLayout,tankVisualData} from './studio-world-preview.js';
+
+const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const clamp=THREE.MathUtils.clamp;
+const shelfHeights={stand_cube:.055,stand_long:.056,stand_bow:.064};
+const localPlane=new THREE.Plane(vec(0,1,0),0);
+const markerGreen=0x65edbb,markerRed=0xff775f;
+const dimensions=id=>roomFootprints[id];
+function markerMesh() {
+  // A world-space outline remains easy to see against transparent glass and dark gravel.
+  const group=new THREE.Group();
+  const material=new THREE.MeshBasicMaterial({color:markerGreen,transparent:true,opacity:.88,depthWrite:false,side:THREE.DoubleSide});
+  const circle=new THREE.Mesh(new THREE.RingGeometry(.91,1,64),material);
+  circle.rotation.x=-Math.PI/2;group.add(circle);
+  const rectangle=new THREE.Group();
+  const segments=[[0,-.50,1,.017],[0,.50,1,.017],[-.50,0,.017,1],[.50,0,.017,1],[0,.565,.10,.024]];
+  for(const [x,z,w,d] of segments){
+    const segment=new THREE.Mesh(new THREE.PlaneGeometry(w,d),material);
+    segment.rotation.x=-Math.PI/2;segment.position.set(x,0,z);rectangle.add(segment);
+  }
+  group.add(rectangle);group.visible=false;
+  return {group,set(position,yaw,width,depth,furniture,valid){
+    group.visible=true;group.position.copy(position);group.rotation.y=yaw;
+    rectangle.visible=furniture;circle.visible=!furniture;material.color.setHex(valid===false?markerRed:markerGreen);
+    group.scale.set(width,1,depth);
+  }};
+}
+
+export function mountStudioRoom(container,options){
+  let {editing,onReady,onError}=options;
+  let editItem=editing&&studioItem(editing.itemId),furnitureEdit=!!dimensions(editItem?.id);
+  let lease=null,homeState=options.state,homePaused=false,returnPose=null,session=0,loadingPreview=false;
+  const host=document.createElement('div');host.className='studio-world-surface';
+  host.style.cssText='position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#d1ccc0;';
+  container.append(host);
+  let stage=null,navigation=null,state=options.state,active=true,paused=false,ready=false,failed=false;
+  let fixtures=new Map(),preview=null,failedAsset=null,errorNote=null;
+  const objects=new Map();
+  function fault(reason,entry=null){
+    if(!active||entry&&objects.get(entry.id)!==entry)return;
+    if(failed){if(!entry)failedAsset=null;return;}
+    failed=true;failedAsset=entry;
+    const note=errorNote=document.createElement('div');note.setAttribute('role','status');
+    note.style.cssText='position:absolute;inset:0;display:grid;place-content:center;padding:22px;background:#233635;color:#e4f0eb;text-align:center;';
+    note.textContent='Không thể mở phòng 3D. Hãy bật WebGL hoặc mở lại phòng.';
+    const report=onError;
+    host.append(note);queueMicrotask(()=>{if(active)report?.(reason);});
+  }
+  try{stage=createRoomStage(host,false,'Phòng nuôi cá 3D, góc nhìn người chơi.',()=>fault(new Error('Mất kết nối WebGL.')),false,true,true);}
+  catch(e){
+    fault(e);
+    const noop=()=>{};
+    return {setState:noop,setPreview:noop,pickPlacement:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
+  }
+  const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH});
+  stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
+  stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
+  const marker=markerMesh();stage.scene.add(marker.group);
+  navigation=firstPersonCamera(stage,()=>fixtures.values());
+  const pointer=new THREE.Vector2(),raycaster=new THREE.Raycaster();
+  function notifyReady(){
+    if(ready||loadingPreview||failed||!active||[...objects.values()].some(entry=>!entry.loaded))return;
+    const token=session;
+    ready=true;queueMicrotask(()=>{if(active&&!failed&&session===token)onReady?.();});
+  }
+  function layerPose(layer,posed){
+    const group=layer.group;
+    if(posed){
+      const p=fixtures.get(layer.id);if(!p)return;
+      group.position.copy(worldPoint(p.position,p.height));group.rotation.y=p.rotation;
+    }else{
+      group.position.set(0,0,0);group.rotation.y=0;
+    }
+    group.updateMatrixWorld(true);
+  }
+  // Existing aquarium engines operate in local metre coordinates, including
+  // pump plumbing and lamp mount markers. Pose their roots only for draw/pick;
+  // async asset setup and ecology updates always see local coordinates.
+  stage.scene.userData.poseForDraw=posed=>{
+    for(const entry of objects.values())if(entry.tank)layerPose(entry,posed);
+  };
+  function buildEntry(piece,actualTank){
+    const item=studioItem(piece.id),layerRoot=new THREE.Group();stage.scene.add(layerRoot);
+    layerRoot.userData.roomId=piece.id;layerRoot.name=item.name;
+    const entry={id:piece.id,group:layerRoot,tank:!!actualTank,loaded:false,step:null,interior:null};
+    objects.set(piece.id,entry);
+    function loaded(){
+      if(!active||objects.get(piece.id)!==entry)return;
+      entry.loaded=true;stage.invalidate();notifyReady();
+    }
+    if(actualTank){
+      const embedded={scene:layerRoot,canvas:stage.canvas,invalidate:stage.invalidate,
+        hideSurface(){},shadow:{hide(){}},animate(fn){entry.step=fn;},
+        dispose(){layerRoot.removeFromParent();releaseStudioResources(layerRoot);}};
+      const layer={stage:embedded,setInterior(bounds){entry.interior=bounds;},support(box){
+        const shape=fixtures.get(piece.id),base=shape.standId?dimensions(shape.standId):null;
+        return {box:box.clone(),beside:!base,shelf:vec(0,base?shelfHeights[shape.standId]-base.height:0,0)};
+      }};
+      const data=tankVisualData(actualTank,editing,preview);
+      entry.source=actualTank;entry.supportId=piece.standId;
+      entry.appliedPreview=piece.id===editing?.tankId&&!furnitureEdit?preview:null;
+      entry.edit=entry.appliedPreview?editing:null;
+      entry.view=mountAquarium(null,{...data,layer,onError:reason=>fault(reason,entry),onReady:loaded});
+    }else{
+      entry.model=createStudioModel(item,loaded,(_item,reason)=>fault(reason,entry));
+      layerRoot.add(entry.model.group);
+    }
+    return entry;
+  }
+  function retire(entry){
+    objects.delete(entry.id);entry.view?.dispose();entry.model?.dispose();entry.group.removeFromParent();
+  }
+  function interiorAnchor(entry,position){
+    const inner=entry?.interior;
+    if(!inner)return null;
+    let x=inner.min.x+position.x*inner.size.x;
+    const stone=editItem.kind==='rock',span=stone?Math.min(inner.size.x*.29,inner.size.z*.43,inner.size.y*.39):0;
+    x=inner.min.x+span*.52+position.x*(inner.size.x-span*1.04);
+    const u=(x-inner.min.x)/inner.size.x,front=inner.max.z+inner.bow*(1-(2*u-1)**2);
+    const z=inner.min.z+.47*span+position.z*(front-inner.min.z-.94*span);
+    const bed=inner.terrain?sandField(inner,inner.terrain,x,z).y:inner.floor;
+    return vec(x,bed+.0025,z);
+  }
+  function paintMarker(){
+    marker.group.visible=false;
+    if(!editItem||!preview)return;
+    if(furnitureEdit){
+      const piece=fixtures.get(editItem.id);if(!piece)return;
+      const {width,depth,offsetZ}=dimensions(piece.id);
+      const p=vec(0,.004,offsetZ).applyMatrix4(poseMatrix(piece));
+      marker.set(p,piece.rotation,width+.018,depth+.018,true,preview.valid);
+    }else if(preview.position){
+      const piece=fixtures.get(editing.tankId),entry=objects.get(editing.tankId);
+      const p=interiorAnchor(entry,preview.position);
+      if(!piece||!p||!entry.interior)return;
+      const inner=entry.interior;
+      if(editItem.kind==='lamp'||editItem.kind==='filter'){
+        if(editItem.kind==='lamp'||editItem.id==='overhead')p.y=inner.max.y+.001;
+        if(['hangon','internal','overhead'].includes(editItem.id))p.z=inner.min.z;
+        if(editItem.id==='lamp_clip'){
+          if(state.tanks[piece.id]?.filterId==='overhead')p.x=inner.min.x;
+          else p.z=inner.min.z;
+        }
+      }
+      const full=editItem.kind==='substrate'&&preview.coverage==='full';
+      const radius=editItem.kind==='substrate'?.32:(editItem.kind==='rock'?.13:.09);
+      if(full){p.x=inner.centre.x;p.z=inner.centre.z;}
+      marker.set(p.applyMatrix4(poseMatrix(piece)),piece.rotation,inner.size.x*(full?.98:radius),inner.size.z*(full?.98:radius),full,preview.valid);
+    }
+  }
+  function sync(){
+    if(!active||failed)return;
+    fixtures=furnitureLayout(state,editing,preview);
+    for(const piece of fixtures.values()){
+      const under=fixtures.get(piece.standId);
+      if(under){piece.position=under.position;piece.rotation=under.rotation;piece.height=dimensions(under.id).height;}
+    }
+    for(const entry of [...objects.values()]){
+      if(!fixtures.has(entry.id)||entry.tank!==Boolean(state.tanks?.[entry.id]))retire(entry);
+    }
+    for(const piece of fixtures.values()){
+      const actualTank=state.tanks?.[piece.id];
+      const entry=objects.get(piece.id)||buildEntry(piece,actualTank);
+      if(entry.tank){
+        const p=piece.id===editing?.tankId&&!furnitureEdit?preview:null;
+        const edit=p?editing:null,supportChanged=piece.standId!==entry.supportId;
+        if(entry.source!==actualTank||entry.edit!==edit||supportChanged){
+          entry.source=actualTank;entry.edit=edit;entry.supportId=piece.standId;
+          entry.view.setContents({...tankVisualData(actualTank,edit,p),supportChanged});
+        }else if(p&&p!==entry.appliedPreview){
+          entry.view.movePreview(tankVisualData(actualTank,edit,p),editItem.kind,edit.key||editItem.id);
+        }
+        entry.appliedPreview=p;
+      }else layerPose(entry,true);
+    }
+    paintMarker();stage.invalidate();notifyReady();
+  }
+  function focusPreview(){
+    const targetId=editing?(furnitureEdit?editing.itemId:editing.tankId):state.activeTankId;
+    navigation.aim(fixtures.get(targetId),targetId,!!editing&&!furnitureEdit);
+  }
+  function setRay(cx,cy){
+    const r=stage.canvas.getBoundingClientRect();if(!r.width||!r.height)return false;
+    pointer.set((cx-r.left)/r.width*2-1,1-(cy-r.top)/r.height*2);
+    stage.camera.updateMatrixWorld();raycaster.setFromCamera(pointer,stage.camera);return true;
+  }
+  function pickPlacement(cx,cy){
+    if(!editing||failed||!setRay(cx,cy))return null;
+    const ray=raycaster.ray;
+    if(furnitureEdit){
+      if(editItem.kind==='tank'){
+        let nearest=null,distance=Infinity;
+        for(const piece of fixtures.values()){
+          if(studioItem(piece.id)?.kind!=='stand')continue;
+          const transform=poseMatrix(piece),localRay=ray.clone().applyMatrix4(transform.clone().invert());
+          const hit=localRay.intersectBox(localBounds(piece.id),vec());
+          if(!hit)continue;
+          const dist=hit.applyMatrix4(transform).distanceTo(ray.origin);
+          if(dist<distance){nearest=piece;distance=dist;}
+        }
+        if(nearest)return {...nearest.position,supportId:nearest.id};
+      }
+      const hit=ray.intersectPlane(localPlane,vec());
+      if(!hit)return null;
+      const p=roomPoint(hit);
+      return p.x>=0&&p.x<=1&&p.z>=0&&p.z<=1?{...p,supportId:null}:null;
+    }
+    const piece=fixtures.get(editing.tankId),entry=objects.get(editing.tankId),t=entry?.interior;
+    if(!piece||!t)return null;
+    const localRay=ray.clone().applyMatrix4(poseMatrix(piece).invert());
+    const rim=editItem.kind==='lamp'||editItem.kind==='filter';
+    const plane=new THREE.Plane(vec(0,1,0),-(rim?t.max.y:t.floor));
+    const hit=localRay.intersectPlane(plane,vec());if(!hit)return null;
+    let stone=editItem.kind==='rock',span=stone?Math.min(t.size.x*.29,t.size.z*.43,t.size.y*.39):0;
+    const u=clamp((hit.x-t.min.x)/t.size.x,0,1);
+    const x=(hit.x-t.min.x-.52*span)/(t.size.x-1.04*span);
+    const front=t.max.z+t.bow*(1-(2*u-1)**2);
+    const z=(hit.z-t.min.z-.47*span)/(front-t.min.z-.94*span);
+    if(x<-.10||x>1.10||z<-.12||z>1.12)return null;
+    return {x:clamp(x,0,1),z:clamp(z,0,1)};
+  }
+  function selectAt(cx,cy){
+    if(!setRay(cx,cy))return;
+    stage.scene.userData.poseForDraw(true);
+    try{
+      const roots=[...objects.values()].map(e=>e.group);
+      const hits=raycaster.intersectObjects(roots,true);let glass=null;
+      for(const {object,face} of hits){
+        const material=Array.isArray(object.material)?object.material[face?.materialIndex??0]:object.material;
+        let picked=null,roomId=null;
+        for(let n=object;n;n=n.parent){
+          if(n.userData.pick&&!picked)picked=n.userData;
+          if(n.userData.roomId)roomId=n.userData.roomId;
+        }
+        if(!roomId||!picked)continue;
+        if(material?.transparent&&material.opacity<.35){glass??={picked,roomId};continue;}
+        activate(picked,roomId);return true;
+      }
+      if(glass){activate(glass.picked,glass.roomId);return true;}
+      return false;
+    }finally{stage.scene.userData.poseForDraw(false);}
+  }
+  function activate(picked,id){
+    if(state.tanks?.[id]&&id!==state.activeTankId){options.onSelectTank?.(id);return;}
+    if(picked.pick==='nursery')options.onFryClick?.();
+    else if(studioItem(picked.pick)?.kind==='fish')options.onFishClick?.(picked.pick,picked.index,state.tanks[id]?.ecology?.breeding?.sexes?.[picked.index]);
+    else options.onItemClick?.(picked.pick);
+  }
+  function walkToScreen(cx,cy){
+    if(!setRay(cx,cy))return false;
+    const p=raycaster.ray.intersectPlane(localPlane,vec());
+    if(!p||Math.abs(p.x)>ROOM_WIDTH/2||Math.abs(p.z)>ROOM_DEPTH/2)return false;
+    navigation.walkTo(p);return true;
+  }
+  function panWalk(dx,dy){
+    // Centroid movement of both fingers is distinct from pinch or twist.
+    const metres=1.65/Math.max(200,Math.min(stage.canvas.clientHeight,stage.canvas.clientWidth));
+    navigation.walk(dx*metres,-dy*metres);
+  }
+  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,interrupt:navigation.stop,
+    tap(cx,cy){if(!selectAt(cx,cy))walkToScreen(cx,cy);}});}
+  let unbind=editing?null:homeGestures();
+  stage.animate(dt=>{
+    if(paused||failed)return;
+    navigation.step(dt);for(const e of objects.values())e.step?.(dt);
+    if(editing&&preview&&!marker.group.visible)paintMarker();
+  });
+  function configure(next){
+    session++;ready=false;editing=next.editing;onReady=next.onReady;onError=next.onError;
+    editItem=editing&&studioItem(editing.itemId);furnitureEdit=!!dimensions(editItem?.id);
+    state=next.state;preview=next.preview||null;
+    if(furnitureEdit&&!preview){
+      const current=state.tanks?.[editItem.id]||state.stands?.[editItem.id];
+      preview={position:current?.roomPosition||{x:.5,z:.5},rotation:current?.roomRotation||0,supportId:current?.standId||null,valid:true};
+    }
+    loadingPreview=!!(preview&&editItem&&!furnitureEdit);
+    sync();
+    if(loadingPreview){
+      const token=session,view=objects.get(editing.tankId)?.view;
+      Promise.resolve(view?.assetsReady()).then(()=>{
+        if(!active||token!==session)return;
+        loadingPreview=false;notifyReady();
+      });
+    }
+  }
+  configure(options);navigation.reset();
+  if(options.pose)navigation.setPose(options.pose);
+  else if(editing&&!furnitureEdit)focusPreview();
+  const controls={setState(next){state=next;sync();},
+    setPreview(next){
+      if(!active||failed)return;
+      const old=preview;preview=next;
+      if(!furnitureEdit&&old&&next){
+        const entry=objects.get(editing?.tankId);
+        if(entry?.edit===editing){
+          if(old.coverage!==next.coverage||old.position?.x!==next.position?.x||old.position?.z!==next.position?.z){
+            entry.view.movePreview(tankVisualData(entry.source,editing,next),editItem.kind,editing.key||editItem.id);
+          }
+          entry.appliedPreview=next;paintMarker();stage.invalidate();return;
+        }
+      }
+      sync();
+    },pickPlacement,focusPreview,
+    panWalk,walkToScreen,getPose:navigation.getPose,setPose:navigation.setPose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
+    zoom:navigation.zoom,resetView(){if(editing)focusPreview();else navigation.reset();}};
+  function suspend(value){paused=!!value;navigation.stop();stage.setPaused(paused);}
+  return {...controls,
+    setState(next){homeState=next;if(!lease)controls.setState(next);},
+    setPose(pose){if(lease)returnPose=pose;else navigation.setPose(pose);},
+    borrowEditor(target,next){
+      if(options.editing||lease||failed||!active)return null;
+      returnPose=navigation.getPose();unbind?.();unbind=null;
+      target.append(host);stage.resize();suspend(false);
+      configure(next);
+      if(next.pose)navigation.setPose(next.pose);else if(!furnitureEdit)focusPreview();
+      const handle={...controls,setPaused:suspend,dispose(){
+        if(!active||lease!==handle)return;
+        lease=null;container.append(host);stage.resize();
+        if(failedAsset){
+          if(!failedAsset.loaded)retire(failedAsset);
+          failed=false;failedAsset=null;errorNote.remove();errorNote=null;
+        }
+        configure({...options,state:homeState});
+        navigation.setPose(returnPose);returnPose=null;
+        unbind=homeGestures();suspend(homePaused);
+      }};
+      lease=handle;return handle;
+    },
+    feed(n){objects.get(state.activeTankId)?.view?.feed(n);},
+    setPaused(value){homePaused=!!value;if(!lease)suspend(value);},
+    dispose(){
+      if(!active)return;
+      active=false;navigation.dispose();for(const entry of [...objects.values()])retire(entry);
+      unbind?.();
+      stage.dispose();host.remove();
+    }
+  };
+}

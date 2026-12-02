@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="background" cx=".28" cy=".12" r="1.13">
+      <stop stop-color="#23535a"/><stop offset=".51" stop-color="#103334"/><stop offset="1" stop-color="#08171b"/>
+    </radialGradient>
+    <linearGradient id="bowl" x1=".12" x2=".85" y1=".08" y2=".98" gradientUnits="objectBoundingBox">
+      <stop stop-color="#9bfff0" stop-opacity=".41"/><stop offset=".32" stop-color="#2a9589" stop-opacity=".14"/>
+      <stop offset=".64" stop-color="#08796d" stop-opacity=".36"/><stop offset="1" stop-color="#81ead0" stop-opacity=".63"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#effff1"/><stop offset=".26" stop-color="#7af7da"/>
+      <stop offset=".52" stop-color="#2d8a83"/><stop offset=".76" stop-color="#7deacc"/><stop offset="1" stop-color="#285d62"/>
+    </linearGradient>
+    <linearGradient id="fish" x1=".22" x2=".68" y1=".05" y2=".98" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e8ffec"/><stop offset=".42" stop-color="#9bf9d3"/><stop offset=".76" stop-color="#3ed6bc"/><stop offset="1" stop-color="#1898a1"/>
+    </linearGradient>
+    <linearGradient id="wave" x1=".05" x2=".88" y1=".05" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#408b8f"/><stop offset=".37" stop-color="#81f5df"/>
+      <stop offset=".67" stop-color="#34baae"/><stop offset="1" stop-color="#247781"/>
+    </linearGradient>
+    <clipPath id="pool"><circle cx="256" cy="256" r="159"/></clipPath>
+  </defs>
+  <path fill="url(#background)" d="M0 0h512v512H0z"/>
+  <circle cx="256" cy="256" r="162" fill="url(#bowl)" stroke="url(#rim)" stroke-width="5"/>
+  <g clip-path="url(#pool)">
+    <path fill="#051d24" opacity=".45" d="M48 335c71-89 165 45 273 2 81-31 109-125 155-100l3 233H49Z"/>
+    <path fill="url(#wave)" d="M61 319c70-74 142 48 239 32 75-12 99-51 130-105-9 50-42 113-116 133-95 26-175-79-249-38Z"/>
+    <path fill="#ceffdf" opacity=".7" d="M77 313c77-56 132 54 228 36 34-6 57-18 80-37-22 23-46 36-80 43-96 21-155-85-228-39Z"/>
+    <path fill="none" stroke="#d8fff1" stroke-linecap="round" stroke-width="5" opacity=".57" d="M109 222c13-47 41-80 87-99"/>
+  </g>
+  <path fill="#062d35" opacity=".48" d="M138 228c25 5 46 22 60 36 40-54 92-81 168-53-17 46-71 94-146 81-10-2-18-4-25-8-12 16-31 26-52 30 11-27 12-51-5-86Z"/>
+  <path fill="url(#fish)" d="M138 216c25 5 46 22 60 36 40-54 92-81 168-53-17 46-71 94-146 81-10-2-18-4-25-8-12 16-31 26-52 30 11-27 12-51-5-86Z"/>
+  <path fill="#f3ffeb" opacity=".84" d="M203 252c43-56 96-77 158-54-53-10-99 3-143 47l-15 14Z"/>
+  <path fill="#2cb6ad" d="M222 270c33-7 52-13 71-28-8 24-23 39-47 46l-24-18Z"/>
+  <path fill="none" stroke="#117b7b" opacity=".52" stroke-width="3" stroke-linecap="round" d="M311 206c-5 15-4 25 3 35"/>
+  <circle cx="336" cy="213" r="6.2" fill="#0d4e53"/><circle cx="338" cy="211" r="1.9" fill="#dcfff0"/>
+  <circle cx="323" cy="156" r="8" fill="none" stroke="#a9fbe6" stroke-width="2.8"/>
+  <circle cx="341" cy="138" r="3.3" fill="#bcffed"/>
+</svg>

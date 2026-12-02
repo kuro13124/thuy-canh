@@ -1,0 +1,118 @@
+.studio .setup-row-actions{display:flex;gap:3px;margin-left:auto}
+.studio .setup-row-actions:empty{display:none}
+.studio .setup-row-actions button{display:grid;place-items:center;width:39px;height:44px;background:transparent;border:0;color:#b9e6d8;border-radius:10px}
+.studio .setup-row-actions button:hover,.studio .setup-row-actions button:focus-visible{background:#b1ddce17}
+.studio .setup-supply-icon{display:grid;place-items:center;width:58px;min-width:42px;height:46px;color:#bce4d2}
+.studio .setup-row{gap:8px}
+.studio .setup-field{display:flex;align-items:center;justify-content:space-between;gap:14px;color:#d5e8e1;font-size:14px;margin:13px 0 4px}
+.studio .setup-field input,.studio .setup-field select{box-sizing:border-box;min-height:44px;max-width:64%;padding:7px 9px;border:1px solid #668b7e88;border-radius:9px;background:#172f31;color:#ecf9f1;font:inherit;font-size:16px}
+.studio .setup-field input{width:90px}
+.studio .setup-help{color:#a9c1bc;font-size:12px;line-height:1.5;margin:4px 0 12px}
+.studio .setup-dialog .form-error{min-height:0;line-height:1.45;margin:13px 0;color:#ffd0a4}
+.studio .setup-dialog .form-error:empty{display:none}
+.studio .setup-dialog [data-act="studio-commit"]{margin-top:12px}
+.studio .setup-row-actions button:disabled {opacity:.32;cursor:default}
+.studio .setup-dialog .modal-heading {display:flex;align-items:center;gap:12px;padding-right:25px}
+.studio .setup-dialog .modal-heading .tile {flex:0 0 auto;margin:0}
+.studio .setup-dialog .modal-heading h2 {margin:0}
+.studio .setup-dialog .modal-heading p {margin:3px 0 0}
+.studio .spatial-dialog {width:min(760px,calc(100vw - 26px));max-height:calc(100dvh - 24px);padding:0;overflow-y:auto;scrollbar-width:thin}
+.studio .spatial-dialog .modal-shell {padding:0}
+.studio .spatial-dialog .modal-heading {padding:16px 53px 14px 19px}
+.studio .spatial-dialog .modal-heading h2 {font-size:clamp(20px,3.5vw,25px)}
+.studio .spatial-dialog .modal-close {width:37px;height:37px;right:10px;top:12px}
+.placement-window {height:clamp(245px,47dvh,420px);position:relative;isolation:isolate;overflow:hidden;background:#333e3d}
+.placement-canvas {width:100%;height:100%;position:relative;touch-action:none;overscroll-behavior:contain}
+.placement-canvas:focus-visible {outline:2px solid #b6f0d9;outline-offset:-3px}
+.placement-canvas canvas {display:block;width:100%;height:100%}
+.placement-view[data-mode="place"] .placement-canvas {cursor:crosshair}
+.placement-view[data-mode="look"] .placement-canvas {cursor:grab}
+.placement-view[data-mode="look"] .placement-canvas:active {cursor:grabbing}
+.placement-status {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;padding:14px;text-align:center;background:#193033e8;color:#e2f4ed;font-size:14px}
+.placement-status[hidden] {display:none}
+.placement-focus {position:absolute;z-index:1;bottom:12px;right:12px;display:grid;place-items:center;width:43px;height:43px;color:white;background:#17322bc9;border:1px solid #c3e8de77;border-radius:11px;box-shadow:0 1px 4px #091d1828}
+.placement-focus:active {background:#397565}
+.placement-toolbar {display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;padding:12px 17px 0}
+.placement-modes {display:flex;align-items:center;gap:3px}
+.placement-modes {border-radius:12px;padding:3px;background:#0f282b;border:1px solid #62867e55}
+.placement-modes button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:35px;padding:4px 9px;border:0;border-radius:9px;background:transparent;color:#b5cfc5;font:inherit;font-size:13px;white-space:nowrap}
+.placement-modes button[aria-pressed="true"] {background:#b7e7d2;color:#173a31}
+.placement-modes button:disabled {opacity:.47}
+.placement-angle {color:#c6ded4;font-size:13px;font-variant-numeric:tabular-nums}
+.placement-hint {padding:0 18px;margin:8px 0 0;line-height:1.45;font-size:13px;color:#bfd2c8}
+.studio .spatial-dialog .setup-footer {padding:2px 18px 16px}
+.studio .spatial-dialog .setup-field {margin:9px 0 1px}
+.studio .spatial-dialog .setup-footer .primary {margin-top:12px;min-height:43px}
+@media(max-width:380px){
+  .studio .setup-row-actions button{width:35px}
+  .studio .setup-row img,.studio .setup-row .setup-supply-icon{width:43px}
+  .placement-toolbar{padding-left:10px;padding-right:10px}
+  .placement-modes button{font-size:12px;padding:4px 7px}
+}
+@media(max-height:510px) and (orientation:landscape) {
+  .studio .spatial-dialog {width:min(96vw,900px);max-height:96dvh}
+  .studio .spatial-dialog [data-setup-form] {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(205px,1fr)}
+  .studio .spatial-dialog .modal-heading {grid-column:1/-1;padding-top:8px;padding-bottom:8px}
+  .studio .spatial-dialog .modal-heading .tile {width:35px;height:35px}
+  .placement-window {height:clamp(140px,48dvh,230px)}
+  .studio .spatial-dialog .setup-footer {align-self:end}
+  .placement-hint {margin-bottom:8px}
+}
+
+/* A placement inside the entered room keeps the same edge-to-edge scene. */
+.studio .room-placement-dialog {
+  position:fixed;inset:0;box-sizing:border-box;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;padding:0;
+  overflow:hidden;border:0;border-radius:0;background:#263b37;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.studio .room-placement-dialog::backdrop {background:#233432;backdrop-filter:none;-webkit-backdrop-filter:none}
+.studio .room-placement-dialog .modal-shell,.studio .room-placement-dialog [data-setup-form],.studio .room-placement-dialog .placement-view {
+  position:absolute;inset:0;width:100%;height:100%;display:block;margin:0;padding:0;
+}
+.studio .room-placement-dialog .placement-window {position:absolute;inset:0;width:100%;height:100%;margin:0}
+.studio .room-placement-dialog .placement-focus {
+  top:calc(max(10px,env(safe-area-inset-top)) + 54px);right:max(12px,env(safe-area-inset-right));bottom:auto;
+}
+.studio .room-placement-dialog .modal-heading,.studio .room-edit-stock,.studio .room-edit-controls {
+  border:1px solid #cceada44;background:#15352fdc;box-shadow:inset 0 1px #edfff415,0 4px 16px #13251e2e;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#eefbf5;
+}
+.studio .room-placement-dialog .modal-heading {
+  position:absolute;z-index:2;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));
+  max-width:calc(100% - 132px);box-sizing:border-box;min-height:42px;margin:0;padding:8px 13px;border-radius:15px;pointer-events:none;
+}
+.studio .room-placement-dialog .modal-heading .tile {width:24px;height:24px;background:transparent;border:0;box-shadow:none}
+.studio .room-placement-dialog .modal-heading .tile svg {width:20px;height:20px}
+.studio .room-placement-dialog .modal-heading h2 {color:#f0fff6;font-size:16px;line-height:1.17;letter-spacing:-.02em;margin:0}
+.studio .room-placement-dialog .modal-heading h2:focus {outline:0}
+.studio .room-placement-dialog .modal-heading p {display:none}
+.studio .room-edit-stock {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;min-height:42px;border-radius:14px;font:inherit;font-size:14px;font-weight:600;
+}
+.studio .setup-footer>.room-edit-stock {margin-top:10px}
+.studio .room-placement-dialog [data-setup-form]>.room-edit-stock {
+  position:absolute;z-index:3;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));
+}
+.studio .room-placement-dialog .room-edit-controls {
+  position:absolute;z-index:2;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:min(425px,calc(100% - 24px));max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;
+  border-radius:18px;padding:9px 11px;scrollbar-width:thin;
+}
+.studio .room-placement-dialog .placement-toolbar {padding:0;align-items:center;flex-wrap:nowrap}
+.studio .room-placement-dialog .placement-modes {padding:2px}
+.studio .room-placement-dialog .placement-modes button {min-height:33px}
+.studio .room-placement-dialog .placement-angle {flex:0 0 auto;font-size:12px;padding-left:4px}
+.studio .room-placement-dialog .placement-hint {padding:0;margin:5px 1px 0;color:#d1e5d9;font-size:12px;line-height:1.28}
+.studio .room-placement-dialog .setup-footer {padding:0}
+.studio .room-placement-dialog .setup-field {font-size:13px;margin:6px 0 0}
+.studio .room-placement-dialog .setup-field select,.studio .room-placement-dialog .setup-field input {min-height:36px;max-width:66%;padding:4px 8px}
+.studio .room-placement-dialog .form-error {margin:6px 0;font-size:12px;line-height:1.25}
+.studio .room-placement-dialog .room-edit-actions {display:flex;gap:7px;margin-top:7px}
+.studio .room-placement-dialog .room-edit-actions .primary,.studio .room-edit-cancel {margin:0;min-height:38px;border-radius:10px}
+.studio .room-placement-dialog .room-edit-actions .primary {flex:1;padding:6px 12px;font-size:14px}
+.studio .room-edit-cancel {flex:0 0 29%;padding:6px 10px;border:1px solid #9cbeb24a;background:#203e38;color:#e3f2e9;font:inherit;font-size:14px}
+@media (min-width:800px),(orientation:landscape) and (max-height:540px) {
+  .studio .room-placement-dialog .room-edit-controls {left:auto;right:max(12px,env(safe-area-inset-right));transform:none;width:min(324px,43vw);max-height:calc(100dvh - 120px)}
+}
+@media(prefers-reduced-transparency:reduce){
+  .studio .room-placement-dialog .modal-heading,.studio .room-edit-stock,.studio .room-edit-controls {background:#173b34;backdrop-filter:none;-webkit-backdrop-filter:none}
+}

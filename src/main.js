@@ -1,0 +1,1225 @@
+import '@fontsource-variable/dm-sans';
+import './install.js';
+import './style.css';
+import './studio.css';
+import {game as savingsGame,createGameStore,catalog,limits} from './game.js';
+import {studioFrame,studioOverview,studioScene,studioRoutes,studioCareShell,roomStatus,roomAction} from './studio-interface.js';
+import {roomStockSheet} from './studio-room-stock.js';
+import {standsByTank,tankSetImage,studioStands,studioStandsById} from './stand-specs.js';
+import {createSetupController,setupPage} from './studio-setup.js';
+import {schoolTarget,socialProfile} from './fish-care.js';
+import {communityPlan,communityAdvice} from './community-plan.js';
+import {quarantineDestinationIssue} from './fish-welfare.js';
+import {habitatPanel,shopFishInfo} from './habitat-panel.js';
+import {scenarioTank,habitatDemos} from './habitat-demo.js';
+import {applyAdvancedCare,feedTankPortion,recruitLivebearers} from './advanced-care.js';
+import {addLifeFish} from './fish-life.js';
+import {lifePanel} from './care-controls.js';
+import {buyLamp,equipLamp,setLampLevel,setLampPower} from './lighting.js';
+import {isLivebearer,pairLivebearers,setNursery,releaseYoung} from './breeding.js';
+import {servePortion,setLightHours,skimLeftovers} from './husbandry.js';
+import {groupNames as baseGroups,itemsById as baseItems} from './catalog.js';
+import {hardscapeItems,hardscapeById} from './studio-hardscape.js';
+import {studioSupplies,studioSuppliesById,supplyForCare} from './studio-supplies.js';
+import {setTankPump,rinseTankFilter,changeTankWater,primeTankCycle} from './water.js';
+import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView} from './ecology.js';
+import {mountStudioRoom} from './studio-world.js';
+import {mountAquarium,mountItemViewer} from './aquarium.js';
+import {icon,brand} from './icons.js';
+import {setAmbient,setWaterSound,playBubbles} from './sound.js';
+const $ = (q, el=document)=>el.querySelector(q);
+const num = n => new Intl.NumberFormat('vi-VN').format(n);
+const money = n => `${num(n)} ₫`;
+const currentGoalName = () => state.hasTank && state.goal.name==='Hồ cá đầu tiên'?'Quỹ chăm hồ':state.goal.name;
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const asset = name => window.AQUASAVE_ASSETS?.[name] || `./${name}`;
+const img = id => asset(!studio&&Object.hasOwn(standsByTank,id)?tankSetImage(id):`fresh/thumbs/${id}.webp`);
+const studio=document.documentElement.dataset.edition==='studio';
+const game=studio?createGameStore({edition:'studio'}):savingsGame;
+let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
+let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false;
+const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
+const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog;
+const groupNames={...baseGroups,stand:'Kệ đỡ',substrate:'Nền cát',rock:'Đá trang trí',supply:'Vật tư'};
+const socialNote=id=>{
+  const p=socialProfile(id);
+  return p?`<p class="care-hint"><b>${p.label}</b> · ${p.advice}${p.target?' Nhóm gợi ý trong game: '+p.target+' con cùng loài.':''}</p>`:'';
+};
+const species = Object.fromEntries(catalog.filter(i=>i.kind==='fish').map(i=>[i.id,i]));
+const routes = studio?studioRoutes:{'ho-ca':['Hồ cá','Fish'], 'cua-hang':['Cửa hàng','ShoppingBag'], 'nhat-ky':['Nhật ký','BookOpen']};
+const currentRoute = ()=>Object.hasOwn(routes,location.hash.slice(1)) ? location.hash.slice(1) : 'ho-ca';
+let state, route, aquarium, viewer, tankSignature, soundOn=false, immersive=false;
+let previewSound=null;
+let shopQuery='', storeFilter='all', historyFilter='all', toastTimer, modalKind='', lastFocus, actionBusy=false, recoveryJson=null;
+const dialog = $('#dialog');
+const fishTotal = id => state.fish.filter(f=>f===id).length;
+const fishKinds = ()=>Object.keys(species).filter(id=>fishTotal(id));
+const tankPrice = () => items.tank.price;
+const progressPercent = (current, target) => Math.min(100, Math.floor(current / target * 100));
+const btn = (act,ico,title,classes='icon-button')=>`<button type="button" class="${classes}" data-act="${act}" aria-label="${title}" title="${title}">${icon(ico,17)}</button>`;
+const nav = ()=>Object.entries(routes).map(([id,[name,ico]])=>`<a href="#${id}" ${id===route?'aria-current="page"':''} class="nav-link ${id===route?'active':''}">${icon(ico,18)}<span>${name}</span></a>`).join('');
+const pills = (values,selected,act)=>`<div class="tabs" role="group" aria-label="Bộ lọc">${values.map(([id,title])=>`<button type="button" data-act="${act}" data-id="${id}" aria-pressed="${selected===id}" class="${selected===id?'selected':''}">${title}</button>`).join('')}</div>`;
+function showToast(message, error=false) {
+  const el=$('#toast');
+  el.innerHTML=`${icon(error?'Info':'CircleCheck',18)}<span>${esc(message)}</span>`;
+  el.className=error?'show error':'show';
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.className='',3400);
+}
+function heading(title,desc,actions='') {
+  return `<div class="page-head"><div><h1>${title}</h1><p>${desc}</p></div><div class="page-actions">${actions}</div></div>`;
+}
+const depositButton = ()=>`<button class="primary" data-act="deposit">${icon('Plus',18)}Ghi tiết kiệm</button>`;
+function renderFrame() {
+  if(studio){$('#app').innerHTML=studioFrame(route);return;}
+  $('#app').innerHTML=`<header class="header"><div class="header-inner">
+    <a class="brand" href="#ho-ca" aria-label="AquaSave, về hồ cá">${brand}</a>
+    <nav aria-label="Điều hướng chính">${nav()}</nav>
+    <div class="header-tools"><a class="credit-pill" href="#nhat-ky" aria-label="Số tiền còn trong quỹ"><span class="coin-symbol">${icon('Wallet',15)}</span><strong id="fund-balance">${money(state.balance)}</strong></a><i class="header-divider"></i><span id="sound-control"></span></div>
+    </div></header><main id="main"></main><footer><span>${icon('Waves',16)} AquaSave</span><button class="inline-action" data-act="handbook">${icon('BookOpen',14)} Sổ tay nuôi cá</button><span>${icon('Save',13)} Lưu trên thiết bị này</span></footer>`;
+  renderSound();
+}
+function renderSound() {
+  const el=$('#sound-control');
+  if(el)el.innerHTML=btn('sound',soundOn?'Volume2':'VolumeX',soundOn?'Tắt âm thanh hồ cá':'Bật âm thanh hồ cá','sound-button');
+}
+function syncWaterSound() {
+  if(!soundOn)return;
+  const owned=route==='ho-ca'&&!modalKind;
+  const id=previewSound?.filterId||(owned?state.filterId:null);
+  const flow=previewSound?.flowPercent??(owned?state.ecology?.water?.flowPercent:0);
+  const upkeep=previewSound?.upkeep??(owned?state.ecology?.upkeep:null);
+  setWaterSound(id,flow,upkeep,document.hidden);
+}
+function previewWaterSound(filterId,flowPercent,upkeep=null) {
+  previewSound={filterId,flowPercent,upkeep};
+  syncWaterSound();
+}
+function tankMarkup() {
+  const firstFish=state.fish[0];
+  return `<section class="tank-frame" id="tank-frame" aria-label="Hồ cá tương tác">
+    <div id="tank-stage" class="tank-stage">
+      <div id="aquarium" class="aquarium-mount"></div><div class="tank-shade"></div>
+      <div class="tank-top"><span class="live"><i></i>TRỰC TIẾP</span><span id="stage-pump">${pumpButton(state.activeTankId,state.filterId,state.ecology?.water)}</span><button class="glass-icon" data-act="expand" aria-label="Mở rộng hồ cá" title="Mở rộng hồ cá">${icon('Maximize',16)}</button></div>
+      <div class="tank-caption"><div><div class="habitat-label">${icon('Waves',14)} HỒ NƯỚC NGỌT</div><h2>${esc(items[state.activeTankId].name)}</h2></div>${firstFish?`<button class="glass-button" data-act="inspect" data-id="${firstFish}">${icon('Orbit',16)} Xem cá 360°</button>`:'<a class="glass-button tank-shop" href="#cua-hang">Chọn cá đầu tiên</a>'}</div>
+    </div>
+    <div class="tank-toolbar"><span class="drag-hint">${icon('Hand',16)} <span>Kéo để xoay hồ</span></span><div id="tank-feed">${feedButton()}</div><div class="zoom-buttons">${btn('zoom-out','Minus','Thu nhỏ góc nhìn')}${btn('zoom-in','Plus','Phóng to góc nhìn')}<i></i>${btn('reset','RotateCcw','Đặt lại góc nhìn')}</div></div>
+    </section>`;
+}
+function firstTankCard() {
+  const cost=tankPrice(), left=Math.max(0,cost-state.balance);
+  const pct=progressPercent(state.balance,cost);
+  return `<section class="tank-frame first-tank">
+    <div class="tank-product" style="background-image:url('${img('tank')}')">
+    <button class="glass-button see-demo" data-act="demo">${icon('Orbit',16)} Ngắm hồ mẫu 3D</button><span class="product-label">${icon('Target',14)} Đang dành tiền mua</span>
+    <div class="product-caption"><h2>${esc(items.tank.name)}</h2><span>${money(cost)}</span></div></div>
+    <div class="first-tank-foot"><div class="first-progress"><div><strong>${left?'Còn thiếu '+money(left):'Đã đủ tiền mua hồ'}</strong><span>${pct}%</span></div>
+    <div class="progress" role="progressbar" aria-label="Tiến độ mua hồ" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><b style="width:${pct}%"></b></div></div>
+    <button class="${left?'small-button':'primary'}" data-act="buy" data-id="tank">${left?'Xem hồ':'Mua hồ'} ${icon('ChevronRight',15)}</button></div></section>`;
+}
+function walletPanel() {
+  const goalPct=progressPercent(state.balance,state.goal.amount);
+  return `<section class="panel savings">
+    <div class="panel-header"><div class="panel-title"><span class="tile mint">${icon('Wallet',18)}</span><h2>Tiền còn trong quỹ</h2></div></div>
+    <div class="savings-number">${num(state.balance)} <span>₫</span></div>
+    <div class="today">${icon('ArrowUpRight',14)} Đã bỏ ống ${money(state.todaySaved)} hôm nay</div>
+    ${state.hasTank?`<div class="goal-meter"><div class="goal-line"><span>${icon('Target',14)} ${esc(currentGoalName())}</span>${btn('goal','Pencil','Chỉnh mục tiêu tiết kiệm','quiet-icon')}</div>
+    <div class="progress" role="progressbar" aria-label="Tiến độ mục tiêu" aria-valuenow="${goalPct}" aria-valuemin="0" aria-valuemax="100"><b style="width:${goalPct}%"></b></div><div class="goal-foot">Mục tiêu <b>${money(state.goal.amount)}</b></div></div>`:
+    `<div class="goal-meter wallet-math"><span>Đã ghi từ đầu <b>${money(state.saved)}</b></span><span>Đã chi & điều chỉnh <b>${money(state.spent+state.adjusted)}</b></span></div>`}
+    </section>`;
+}
+function dailyPanel() {
+  return `<section class="panel daily-panel"><div class="panel-title"><span class="tile blue">${icon('Banknote',18)}</span><h2>Bỏ ống hôm nay</h2></div>
+    <p>${state.clockBehind?'Kiểm tra lại ngày giờ trên máy để tiếp tục ghi tiền.':'Tổng bạn đã để riêng hôm nay'}</p>
+    <strong>${money(state.todaySaved)}</strong><small>Bạn có thể ghi thêm từng khoản trong ngày.</small>
+    <button class="small-button" data-act="reconcile">${icon('Wallet',15)} Đếm lại quỹ</button></section>`;
+}
+function visibleFry(eco) {
+  const brood=eco?.fishLife?.brood;
+  return (eco?.breeding?.count||0)+(brood&&brood.stage!=='eggs'?brood.count:0);
+}
+function foodUnavailable(eco) {
+  const food=eco?.garden?.food;
+  return food?.spoiled?'Cần thay hũ thức ăn hỏng':food?.remaining===0?'Hũ thức ăn đã hết':'';
+}
+function feedButton() {
+  if(studio)return '<button class="feed" data-act="studio-feed">'+icon('Utensils',16)+' Cho ăn</button>';
+  if (!state.fish.length&&!visibleFry(state.ecology)) return '<a class="feed" href="#cua-hang">Đến cửa hàng</a>';
+  const issue=foodUnavailable(state.ecology);
+  if(issue)return `<button class="feed" disabled>${issue}</button>`;
+  const ready=state.canFeed, next=ready?'':new Date(state.feedReadyAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+  return `<button class="feed" data-act="feed" ${ready?'':`disabled title="Có thể cho ăn lại lúc ${next}"`}>${icon(ready?'Utensils':'Clock',16)} ${ready?'Cho cá ăn':`Bữa sau · ${next}`}</button>`;
+}
+function roomContents(s=state) {
+  const eco=s.ecology;
+  const tank=s.tanks[s.activeTankId];
+  return {roomMode:studio,roomPosition:tank?.roomPosition,positions:tank?.positions,tankId:s.activeTankId,fish:s.fish,plants:s.plants,filterId:s.filterId,matrixCount:s.matrixCount,flowPercent:eco?.water?.flowPercent??0,
+    ecology:eco||null};
+}
+function tankPicker() {
+  const ids=Object.keys(state.tanks);
+  if(ids.length<2)return '';
+  return `<label class="room-picker">Hồ đang chọn <select id="room-select">${ids.map(id=>`<option value="${id}" ${state.activeTankId===id?'selected':''}>${items[id].name}</option>`).join('')}</select></label>`;
+}
+function ownership(item) {
+  if(item.kind==='lamp'&&state.ecology?.lighting?.owned.includes(item.id))return state.ecology.lighting.active===item.id?'Đang lắp':'Đã sở hữu';
+  if(item.kind==='stand')return state.stands?.[item.id]?'Đã đặt kệ':'';
+  if(item.kind==='tank')return state.tanks[item.id]?'Đã có hồ':'';
+  if(item.kind==='plant')return state.plants.includes(item.id)?'Đã trồng':'';
+  if(item.kind==='filter'&&Object.hasOwn(state.filters,item.id))return state.filterId===item.id?'Đang lắp':'Đã sở hữu';
+  return '';
+}
+function carePanel() {
+  const filter=items[state.filterId], filters=Object.keys(state.filters);
+  return `<section class="panel care"><div class="panel-header"><div class="panel-title"><span class="tile blue">${icon('HeartPulse',18)}</span><h2>Chăm sóc hồ</h2></div></div>
+    <div class="care-rows"><div><span>${icon('Utensils',15)} Độ no</span><b>${state.fish.length||visibleFry(state.ecology)?state.satiety+'%':'Chưa có cá'}</b></div>
+    <div><span>${icon('Fish',15)} Đàn cá</span><b>${state.fish.length} / ${state.capacity} cá lớn${visibleFry(state.ecology)?` · ${visibleFry(state.ecology)} cá con`:''}</b></div>
+    <div><span>${icon('Sprout',15)} Cây thủy sinh</span><b>${state.plants.length} cụm</b></div>
+    <div><span>${icon('SlidersHorizontal',15)} Bộ lọc</span>${filters.length>1?`<select id="filter-select" aria-label="Bộ lọc đang lắp">${filters.map(id=>`<option value="${id}" ${state.filterId===id?'selected':''}>${items[id].name}</option>`).join('')}</select>`:`<b>${filter?.name||'Chưa lắp'}</b>`}</div>
+    ${filter?`<div><span>${icon('Layers',15)} Matrix</span><button class="inline-action" data-act="inspect" data-id="${filter.id}">${state.matrixCount} / ${filter.mediaSlots} phần ${icon('ChevronRight',13)}</button></div>`:''}</div>
+    ${feedButton()}</section>`;
+}
+const careLabels={waste:['Cặn phân dưới đáy','Hút cặn','Layers'],algae:['Rêu bám kính','Cạo rêu','Sprout']};
+const clockLabel=at=>new Date(at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
+function riskText(risks=[]) {
+  const predators=new Map();
+  for(const {predatorId,preyId} of risks){
+    if(!predators.has(predatorId))predators.set(predatorId,new Set());
+    predators.get(predatorId).add(items[preyId].name);
+  }
+  return Array.from(predators,([key,prey])=>`${items[key].name} có thể ăn ${[...prey].join(', ').toLocaleLowerCase('vi')}.`).join(' ');
+}
+function riskBox(risks) {
+  const description=riskText(risks);
+  return description?`<div class="risk-note"><strong>${icon('Fish',16)} Có nguy cơ săn mồi</strong><p>${esc(description)}</p></div>`:'';
+}
+function conditionRow(eco,kind,demo=false) {
+  const [label,verb,symbol]=careLabels[kind];
+  const value=Math.min(100,Math.max(0,eco?.[kind]||0));
+  const pct=value>0&&value<1?'&lt;1':Math.round(value);
+  return `<div class="condition-row"><div class="condition-title"><span>${icon(symbol,15)} ${label}</span><b>${pct}%</b></div>
+    <div class="condition-track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(value)}"><i class="${kind}" style="width:${value}%"></i></div>
+    <button class="small-button" data-act="${demo?'demo-care':'clean-tank'}" data-value="${kind}" ${value<=0?'disabled':''}>${verb}</button></div>`;
+}
+const waterRoute={
+  internal:'Nước qua khe hút ở thân lọc, qua vật liệu rồi ra vòi dưới mặt nước.',
+  hangon:'Ống hút đưa nước lên hộp treo. Nước đi qua ngăn vật liệu rồi tràn qua máng về hồ.',
+  canister:'Nước xuống lọc thùng qua ống hút, đi qua các giỏ vật liệu rồi trở lại hồ qua ống trả riêng.',
+  overhead:'Bơm đẩy nước lên khay lọc trên miệng hồ. Nước đi qua vật liệu rồi chảy xuống hồ nhờ trọng lực.',
+  sump:'Nước từ hồ chính tràn xuống các ngăn lọc bên dưới. Bơm ở ngăn cuối đẩy nước trở lại hồ.',
+};
+
+function pumpButton(tankId,filterId,water,demo=false) {
+  if(!filterId||!water)return '';
+  const action=water.pumpOn?'pump-off':'pump-on';
+  return `<button type="button" class="pump-switch" data-act="${demo?'demo-water':'water-care'}" data-value="${action}" data-tank="${tankId}" data-filter="${filterId}" aria-pressed="${water.pumpOn}" aria-label="${water.pumpOn?'Tắt':'Bật'} bơm ${items[filterId].name.toLowerCase()}">
+    <i aria-hidden="true"></i>${water.pumpOn?'Tắt bơm':'Bật bơm'}</button>`;
+}
+function waterDashboard(tankId,filterId,water,demo=false) {
+  if(!water)return '';
+  const metrics=[['Amoniac',water.ammonia],['Nitrit',water.nitrite],['Nitrat',water.nitrate],['Oxy hòa tan',water.oxygen],['Mức căng thẳng của cá',water.stress]];
+  const action=(key,label,disabled=false)=>`<button class="small-button" data-act="${demo?'demo-water':'water-care'}" data-value="${key}" data-tank="${tankId}" data-filter="${filterId||''}" ${disabled?'disabled':''}>${label}</button>`;
+  const scope=demo?'sample':'owned', detailsId=`water-readings-${scope}-${tankId}`;
+  const open=document.getElementById(detailsId)?.open;
+  const flow=water.flowPercent;
+  let heading='Chưa có bộ lọc', advice='Lắp lọc để nước tuần hoàn qua vật liệu và quay về hồ.';
+  if(filterId){
+    heading=items[filterId].name+' · '+(water.pumpOn?`Dòng trả ${flow}%`:'Bơm đang tắt');
+    if(!water.pumpOn)advice='Nước ngừng qua vật liệu. Bật lại bơm để khôi phục dòng trả và trao đổi khí ở mặt hồ.';
+    else if(water.clogPercent>=30)advice=`Cặn đang bám ở lọc (${water.clogPercent}%). Giũ mút lọc trong nước vừa rút từ hồ để khôi phục lưu lượng.`;
+    else advice=waterRoute[filterId];
+  }
+  const status=water.oxygen<40?'Oxy đang thấp. Kiểm tra bơm và dòng trả ở mặt hồ.':Math.max(water.ammonia,water.nitrite)>=40?'Amoniac hoặc nitrit đang cao. Thay một phần nước và kiểm tra lọc.':'';
+  return `<div class="water-card"><div class="water-heading"><div>${icon('Waves',17)}<strong>${heading}</strong></div>${pumpButton(tankId,filterId,water,demo)}</div>
+    <p class="water-hint">${advice}</p>
+    ${status?`<p class="water-alert">${status}</p>`:''}
+    <details class="water-readings" id="${detailsId}" ${open?'open':''}><summary>Kiểm tra nước${filterId?' và vật liệu lọc':''}</summary>
+    <p>Chỉ số mô phỏng từ 0 đến 100. Amoniac, nitrit và nitrat càng thấp càng tốt.</p>
+    <dl>${metrics.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}/100</dd></div>`).join('')}
+    ${filterId?`<div><dt>Mút lọc bám cặn</dt><dd>${water.clogPercent}%</dd></div><div><dt>Vi sinh trong lọc</dt><dd>${water.maturity}%</dd></div>`:''}</dl>
+    ${filterId&&water.maturity<40?'<p>Lọc còn mới. Vi sinh cần thời gian, nước lưu thông và chất thải để phát triển.</p>':''}</details>
+    <div class="water-actions">${action('water-change','Thay 25% nước')}${filterId?action('rinse','Giũ mút lọc',!water.canRinse):''}${water.canPrime?action('prime','Khởi động chu trình không cá'):''}</div></div>`;
+}
+function schoolAdvice(fish) {
+  const counts=new Map();
+  for(const id of fish)counts.set(id,(counts.get(id)||0)+1);
+  const small=Array.from(counts).filter(([id,n])=>schoolTarget(id)>n);
+  const rows=small.map(([id,n])=>`${items[id].name} · ${n}/${schoolTarget(id)} con`);
+  const pair=counts.get('betta')>1?'<p class="water-alert">Các betta trống trong hồ cũ đang ở chung lãnh thổ. Bạn có thể chuyển chúng sang các hồ riêng.</p>':'';
+  return pair+(rows.length?`<div class="shoal-note"><strong>Đàn còn thưa</strong><p>${rows.join(' · ')}. Số bên phải là cỡ nhóm gợi ý cho từng loài trong game.</p></div>`:'');
+}
+const carePreferences=new Map();
+function carePreferencesFor(id,demo) {
+  const key=(demo?(showingEmpty.has(id)?'empty-':'sample-'):'owned-')+id;
+  if(!carePreferences.has(key))carePreferences.set(key,{tab:demo&&id==='tank_long'?'brood':'food',portion:'normal'});
+  return carePreferences.get(key);
+}
+function dailyCare(tankId,eco,demo,now,fishCount,lastFedAt) {
+  const nextMeal=lastFedAt?Date.parse(lastFedAt)+limits.feedIntervalMs:0;
+  fishCount+=visibleFry(eco);
+  const sparse=demo&&tankId==='tank_long'?sampleRoom(tankId).tank.plants.length===1:undefined;
+  return lifePanel({tankId,ecology:eco,demo,now,sparse,freeFeeding:studio&&!demo,foodIssue:foodUnavailable(eco),hasFish:fishCount>0,canFeed:fishCount>0&&now>=nextMeal,nextMeal,...carePreferencesFor(tankId,demo)});
+}
+function updateLifePanel(id,demo) {
+  if(demo){showDemo(id);return;}
+  const section=$('#ecology-panel .life-panel');
+  if(section&&id===state.activeTankId){
+    const room=state.tanks[id];
+    section.outerHTML=dailyCare(id,state.ecology,false,room.environment.cursor,room.fish.length,room.lastFedAt);
+  }
+}
+function openBrood(demo) {
+  const id=demo?dialog.dataset.sample:state.activeTankId;
+  if(!id)return;
+  if(studio&&!demo){jumpStudioCare('brood');return;}
+  if(!demo&&immersive)toggleExpand();
+  carePreferencesFor(id,demo).tab='brood';updateLifePanel(id,demo);
+  $(demo?'#sample-description .life-panel':'#ecology-panel .life-panel')?.scrollIntoView({block:'nearest'});
+}
+function ecologyPanel() {
+  const eco=state.ecology;
+  const tank=state.tanks[state.activeTankId],slot=eco.welfare?.quarantine;
+  const destinations=slot?Object.values(state.tanks).filter(t=>t!==tank).map(t=>({target:t.id,issue:quarantineDestinationIssue(tank,t,slot.token,tank.environment.cursor)})):[];
+  const risks=eco?.risks||[], events=eco?.history||[];
+  const tools=state.fish.length&&Object.keys(state.tanks).length>1?'<button class="small-button" data-act="move-fish">Chuyển cá sang hồ khác</button>':'';
+  const last=events.slice(0,5).map(event=>`<li><span>${esc(items[event.predatorId].name)} đã ăn một con ${esc(items[event.preyId].name.toLocaleLowerCase('vi'))}.</span><time datetime="${esc(event.at)}">${clockLabel(event.at)}</time></li>`).join('');
+  return `<div class="section-head"><div class="panel-title"><span class="tile mint">${icon('Droplet',18)}</span><h2>Nước &amp; đàn cá</h2></div>${tools}</div>
+    ${dailyCare(state.activeTankId,eco,false,tank.environment?.cursor??Date.now(),state.fish.length,state.lastFedAt)}${habitatPanel(state.activeTankId,eco,carePreferencesFor(state.activeTankId,false),false,destinations)}${waterDashboard(state.activeTankId,state.filterId,eco?.water)}<div class="condition-grid">${conditionRow(eco,'waste')}${conditionRow(eco,'algae')}</div>${riskBox(risks)}${schoolAdvice(state.fish)}
+    ${risks.length?`<p class="care-hint">${eco.nextHuntAt?'Thời điểm sớm nhất cá có thể săn lại: '+clockLabel(eco.nextHuntAt)+' (giờ Việt Nam). ':''}Nuôi ở hai hồ riêng để bảo vệ cá nhỏ.</p>`:''}
+    ${last?`<h3 class="eco-history-title">Diễn biến trong hồ</h3><ul class="eco-history">${last}</ul>`:''}`;
+}
+function sexSelect(id,value,inputId) {
+  if(!isLivebearer(id))return '';
+  return `<label class="sex-select" for="${inputId}">Giới tính <select id="${inputId}"><option value="male" ${value==='male'?'selected':''}>Cá trống</option><option value="female" ${value==='female'?'selected':''}>Cá mái</option></select></label>`;
+}
+function moveSexOptions() {
+  const groups=state.ecology?.breeding?.adults||[];
+  return fishKinds().map(id=>{
+    const row=groups.find(g=>g.speciesId===id);
+    if(!row)return `<option value="${id}">${items[id].name} · ${fishTotal(id)} con</option>`;
+    return [['male','trống'],['female','mái']].filter(([sex])=>row[sex]).map(([sex,label])=>`<option value="${id}/${sex}">${items[id].name} ${label} · ${row[sex]} con</option>`).join('');
+  }).join('');
+}
+function movePreview() {
+  const from=dialog.dataset.fromTank;
+  const [fish,sex]=$('#move-species').value.split('/'), to=$('#move-room').value;
+  const issue=game.moveIssue(fish,to,from,sex), risks=issue?[]:game.stockingRisks(fish,to,from,sex);
+  dialog.dataset.moveRisks=JSON.stringify(risks);
+  const destination=state.tanks[to];
+  const advice=destination?.waterSamples?communityAdvice(communityPlan(to,[...destination.fish,fish])):'';
+  $('#move-details').innerHTML=issue?`<p class="purchase-issue">${esc(issue)}</p>`:riskBox(risks)+(advice?`<p class="care-hint">${advice}</p>`:'');
+  const submit=$('#move-form [type="submit"]');
+  submit.disabled=!!issue;
+  submit.textContent=risks.length?'Chuyển và nuôi chung':'Chuyển một con';
+}
+function showMove() {
+  const rooms=Object.keys(state.tanks).filter(id=>id!==state.activeTankId);
+  if(!rooms.length||!state.fish.length)return;
+  modal('move',modalHeading('Fish','Chuyển cá sang hồ khác',`Chọn một con từ ${esc(items[state.activeTankId].name.toLocaleLowerCase('vi'))}. Chuyển cá miễn phí.`)+
+    `<form id="move-form"><label for="move-species">Cá cần chuyển</label><select id="move-species">${moveSexOptions()}</select>
+    <label for="move-room">Hồ nhận cá</label><select id="move-room">${rooms.map(id=>`<option value="${id}">${items[id].name}</option>`).join('')}</select>
+    <div id="move-details"></div><p class="form-error" role="alert"></p><button class="primary full" type="submit">Chuyển một con</button></form>`);
+  dialog.dataset.fromTank=state.activeTankId;
+  movePreview();
+}
+function collectionMarkup() {
+  return fishKinds().map(id=>`<button class="fish-card ${species[id].color}" data-act="inspect" data-id="${id}">
+    <span class="mini-habitat"><i></i><img src="${img(id)}" alt=""></span><span class="fish-card-copy"><strong>${items[id].name}</strong><em lang="la">${species[id].latin}</em><span class="qty"><i></i>${fishTotal(id)} cá thể</span></span><span class="card-corner">${icon('ChevronRight',16)}</span></button>`).join('');
+}
+function firstPurchases() {
+  return `<section class="collection"><div class="section-head"><h2>Sau khi có hồ</h2><a class="text-link" href="#cua-hang">Đến cửa hàng ${icon('ArrowRight',16)}</a></div>
+    <div class="fish-cards">${['swordtail','anubias','internal'].map(id=>{
+      const item=items[id], color=item.color;
+      return `<button class="fish-card ${color}" data-act="buy" data-id="${id}"><span class="mini-habitat"><img src="${img(id)}" alt=""></span><span class="fish-card-copy"><strong>${item.name}</strong><span class="qty">${money(item.price)}</span></span><span class="card-corner">${icon('ChevronRight',16)}</span></button>`;
+    }).join('')}</div></section>`;
+}
+function ownedCollection() {
+  return `<section class="collection"><div class="section-head"><div><h2>Đàn cá của tôi</h2><span class="count-badge" id="species-count">${fishKinds().length} loài</span></div><a class="text-link" href="#cua-hang">Đến cửa hàng ${icon('ArrowRight',16)}</a></div><div class="fish-cards" id="fish-cards">${collectionMarkup()||'<p class="empty-fish">Hồ đã sẵn sàng. Bạn có thể mua chú cá đầu tiên trong cửa hàng.</p>'}</div></section>`;
+}
+function renderHome() {
+  const hasTank=state.hasTank;
+  if(studio){
+    $('#main').innerHTML=studioScene(state,tankPicker(),feedButton());
+    $('#studio-below').innerHTML=studioOverview(state,img);
+    ensureStudioRoom($('#aquarium'));
+    aquarium.setPaused(document.hidden||dialog.open);
+    return;
+  }
+  aquarium?.dispose();aquarium=null;
+  $('#main').innerHTML=heading(hasTank?'Hồ cá của tôi':'Hồ cá đầu tiên',hasTank?'Dùng số tiền đã để dành để chăm và trang trí hồ.':'Bỏ ống từng ngày để mua chiếc hồ đầu tiên.',(hasTank?'<button class="small-button" data-act="demo">Ngắm hồ mẫu 3D</button>':'')+depositButton())
+    +tankPicker()+`<div class="home-grid">${hasTank?tankMarkup():firstTankCard()}<aside id="side-panels">${walletPanel()+(hasTank?carePanel():dailyPanel())}</aside></div>`
+    +(hasTank?`<section class="panel eco-panel" id="ecology-panel">${ecologyPanel()}</section>`+ownedCollection():firstPurchases());
+  if(hasTank)mountOwnedTank();
+}
+function ensureStudioRoom(slot){
+  if(!aquarium){
+    studioRoomMount=slot||document.createElement('div');
+    studioRoomMount.id='aquarium';studioRoomMount.className='aquarium-mount';
+    aquarium=mountStudioRoom(studioRoomMount,{state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
+      onItemClick:id=>showInspect(id),onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
+    aquarium.setPaused(!slot||document.hidden||dialog.open);
+  }else if(slot&&slot!==studioRoomMount){
+    slot.replaceWith(studioRoomMount);
+    aquarium.setState(state);
+  }
+  return aquarium;
+}
+function mountOwnedTank(){
+    tankSignature=JSON.stringify(roomContents());
+    aquarium=mountAquarium($('#aquarium'),{...roomContents(),onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),onItemClick:id=>showInspect(id),onFryClick:()=>openBrood(false)});
+}
+function syncVisitTarget(){
+  const slot=$('#visit-tank');if(!slot)return;
+  slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
+}
+function openRoomStock(){
+  shoppingInRoom=false;
+  if(immersive){
+    modal('room-stock',roomStockSheet(state,img,{section:inventoryTab,filter:roomStockFilter}),'immersive-stock-drawer');
+    return;
+  }
+  const contents=setupPage(state,'',img,inventoryTab).replace('<h1>','<h1 id="dialog-title">');
+  modal('room-stock',contents,'room-stock-sheet');
+}
+function openRoomShop(){
+  shoppingInRoom=true;
+  const groups=[['furniture','Kệ & hồ'],['hardscape','Đá & cát'],['plant','Cây'],['filter','Lọc'],['media','Matrix'],['lamp','Đèn'],['supply','Vật tư'],['fish','Cá'],['food','Thức ăn']];
+  const matches=item=>roomShopFilter==='furniture'?['tank','stand'].includes(item.kind):roomShopFilter==='hardscape'?['rock','substrate'].includes(item.kind):roomShopFilter==='food'?item.action==='buyFood':item.kind===roomShopFilter&&item.action!=='buyFood';
+  modal('room-shop',`<div class="visit-shop-head"><button class="small-button" data-act="studio-back-stock" aria-label="Về kho đồ">${icon('ArrowLeft',16)} Kho đồ</button><h2 id="dialog-title">Cửa hàng</h2></div>
+    ${pills(groups,roomShopFilter,'studio-shop-tab')}<div class="visit-shop-grid">${merchandise.filter(matches).map(roomShopRow).join('')}</div>`,'immersive-stock-drawer visit-shop');
+}
+function renderStudioInventory(){
+  $('#main').innerHTML=setupPage(state,tankPicker(),img,inventoryTab);
+}
+function renderStudioCare(){
+  const eco=state.ecology,id=state.activeTankId,tank=state.tanks[id];
+  if(!tank){
+    $('#main').innerHTML='<div class="studio-title"><h1>Chăm sóc</h1></div><div class="studio-empty">'+icon('Waves',34)+'<h2>Chưa có hồ trên sàn</h2><p>Đặt hồ từ kho để bắt đầu chăm nước và nuôi cá.</p><a class="small-button" href="#bo-tri">Mở bố trí</a></div>';return;
+  }
+  let content;
+  const prefs=carePreferencesFor(id,false);
+  if(studioGroup==='daily'){
+    content=dailyCare(id,eco,false,tank.environment.cursor,tank.fish.length,tank.lastFedAt);
+  }else if(studioGroup==='water'){
+    const filters=Object.keys(tank.filters);
+    const fitted=filters.length?`<label class="room-picker">Lọc đang lắp <select id="filter-select">${filters.map(key=>`<option value="${key}" ${key===tank.filterId?'selected':''}>${items[key].name}</option>`).join('')}</select></label>`:'';
+    content=fitted+pumpButton(id,tank.filterId,eco.water)+waterDashboard(id,tank.filterId,eco.water)+`<div class="condition-grid">${conditionRow(eco,'waste')}${conditionRow(eco,'algae')}</div>`;
+  }else{
+    prefs.habitatOpen=true;
+    const slot=eco.welfare?.quarantine;
+    const destinations=slot?Object.values(state.tanks).filter(t=>t!==tank).map(t=>({target:t.id,issue:quarantineDestinationIssue(tank,t,slot.token,tank.environment.cursor)})):[];
+    content=habitatPanel(id,eco,prefs,false,destinations)+(tank.fish.length&&Object.keys(state.tanks).length>1?'<button class="small-button" data-act="move-fish">Chuyển cá giữa các hồ</button>':'')+riskBox(eco.risks||[]);
+  }
+  $('#main').innerHTML=studioCareShell(tankPicker(),studioGroup,content);
+}
+function jumpStudioCare(target){
+  const prefs=carePreferencesFor(state.activeTankId,false);
+  studioGroup=target==='water'?'water':target==='advanced'?'advanced':'daily';
+  if(['food','light','brood'].includes(target))prefs.tab=target;
+  if(route==='cham-soc')renderStudioCare();else location.hash='cham-soc';
+}
+const setup=createSetupController({game,getState:()=>state,modal,dialog,showToast,riskBox,sexSelect,
+  getRoomWorld:()=>studio?ensureStudioRoom():null,
+  getRoomPose:()=>aquarium?.getPose?.()??lastRoomPose,
+  setRoomPose:pose=>{if(pose){lastRoomPose=pose;aquarium?.setPose?.(pose);}},onDone:()=>{
+  if(immersive&&Object.values(state.inventory||{}).some(n=>n>0)){
+    openRoomStock();return;
+  }
+  if(dialog.open)dialog.close();
+}});
+function shopCategory(category){
+  if(dialog.open)dialog.close();
+  storeFilter=category;shopQuery='';
+  if(route==='cua-hang')renderShop();else location.hash='cua-hang';
+}
+const hasSupplyIcon=item=>item.kind==='supply'&&item.action!=='buyFood';
+function supplyArt(item){
+  return `<span class="supply-art" aria-hidden="true">${icon(item.icon,44)}</span>`;
+}
+function showStudioFeed(){
+  const id=state.activeTankId,food=state.ecology?.garden?.food;
+  if(!id||!food)return;
+  const usable=food.spoiled?0:food.remaining;
+  const bags=studioSupplies.filter(it=>it.action==='buyFood'&&state.inventory[it.id]>0);
+  modal('studio-feed',modalHeading('Utensils','Rải thức ăn',items[id].name)+`
+    <div class="studio-jar"><span>${food.spoiled?'Thức ăn trong hũ đã hỏng':'Thức ăn trong hũ'}</span><strong>${num(usable)} muỗng</strong></div>
+    ${usable?`<form id="studio-meal-form" data-room="${id}"><label>Số muỗng muốn rải <input required name="scoops" type="number" inputmode="numeric" min="1" max="${usable}" step="1" value="1"></label>
+    <p class="form-error" role="alert"></p><button class="primary full" type="submit">${icon('Utensils',17)} Rải vào hồ</button></form>`:''}
+    <div class="life-actions">${bags.map(it=>`<button class="small-button" data-act="studio-setup" data-id="${it.id}">Mở ${it.name.toLowerCase()} · ${state.inventory[it.id]} trong kho</button>`).join('')}
+    <button class="small-button" data-act="studio-food-shop">Mua thức ăn</button></div>`);
+}
+function studioShopAction(item){
+  const furniture=['tank','stand'].includes(item.kind);
+  const fitted=item.kind==='tank'?!!state.tanks[item.id]:item.kind==='stand'&&!!state.stands?.[item.id];
+  const action=fitted?'inspect':furniture&&state.inventory?.[item.id]?'studio-setup':'buy';
+  return {action,label:fitted?'Đã đặt':action==='studio-setup'?'Đặt vào phòng':'Mua vào kho',symbol:fitted?'Check':action==='studio-setup'?'Layers':'Plus'};
+}
+function roomShopRow(item){
+  const {action,label,symbol}=studioShopAction(item);
+  const art=hasSupplyIcon(item)?icon(item.icon,23):`<img src="${img(item.id)}" alt="" loading="lazy">`;
+  return `<article class="visit-catalog-row"><button class="visit-shop-details" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${art}<span><b>${item.name}</b><small>${money(item.price)}</small></span></button>
+    <button class="visit-shop-add" data-act="${action}" data-id="${item.id}" aria-label="${label} · ${item.name}" title="${label}">${icon(symbol,18)}</button></article>`;
+}
+function shopCard(item) {
+  if(studio){
+    const {action,label,symbol}=studioShopAction(item);
+    return `<article class="shop-card item-${item.kind} ${item.color}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${hasSupplyIcon(item)?supplyArt(item):`<img loading="lazy" src="${img(item.id)}" alt="">`}</button>
+      <div class="shop-copy"><h2>${item.name}</h2><div class="shop-foot"><b class="price">${money(item.price)}</b><button class="studio-add" data-act="${action}" data-id="${item.id}" title="${label}" aria-label="${label} · ${item.name}">${icon(symbol,17)}</button></div></div></article>`;
+  }
+  const owned=ownership(item);
+  return `<article class="shop-card ${item.color} item-${item.kind}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name} 360°"><span class="kind-tag">${groupNames[item.kind]}</span><span class="view-model" aria-hidden="true">${icon('Orbit',16)}</span><img loading="lazy" decoding="async" src="${img(item.id)}" alt=""></button>
+    <div class="shop-copy"><h2>${item.name}</h2><p>${item.description}</p><div class="shop-foot"><b class="price">${icon('Banknote',16)}${money(item.price)}</b><button class="small-button" data-act="${owned?'inspect':'buy'}" data-id="${item.id}">${owned||'Chọn mua'} ${icon('ChevronRight',14)}</button></div></div></article>`;
+}
+function searchKey(s) {
+  return s.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d').trim();
+}
+function renderShopGrid() {
+  const query=searchKey(shopQuery);
+  const matches=item=>storeFilter==='all'||(storeFilter==='furniture'?['tank','stand'].includes(item.kind):storeFilter==='food'?item.action==='buyFood':storeFilter==='hardscape'?['rock','substrate'].includes(item.kind):storeFilter==='supply'?item.kind==='supply'&&item.action!=='buyFood':item.kind===storeFilter);
+  const found=merchandise.filter(item=>matches(item)&&searchKey(`${item.name} ${item.latin||''} ${item.id}`).includes(query));
+  $('#shop-grid').innerHTML=found.map(shopCard).join('')||'<p class="empty-fish">Chưa tìm thấy vật phẩm phù hợp.</p>';
+}
+function renderShop() {
+  const groups=[['all','Tất cả'],['tank','Hồ · 3'],['fish','Cá · '+Object.keys(species).length],['plant','Cây · 10'],['lamp','Đèn · 3'],['filter','Lọc · 5'],['media','Matrix']];
+  if(studio){
+    groups.splice(1,0,['furniture','Đồ phòng']);groups.splice(3,0,['stand','Kệ · 3'],['food','Thức ăn']);
+    groups.push(['hardscape','Đá & cát'],['supply','Vật tư']);
+    $('#main').innerHTML=`<div class="studio-title"><h1>Cửa hàng</h1>${tankPicker()}</div>
+      <div class="studio-search">${icon('Search',19)}<input id="shop-search" type="search" placeholder="Tìm cá, cây, thiết bị…" aria-label="Tìm trong cửa hàng" value="${esc(shopQuery)}"></div>
+      <div class="studio-categories">${pills(groups,storeFilter,'shop-filter')}</div><div id="shop-grid" class="shop-grid"></div>`;
+    renderShopGrid();return;
+  }
+  $('#main').innerHTML=heading('Cửa hàng hồ cá','Chạm vào hình để xoay mô hình 3D. Mua bằng tiền trong quỹ.',depositButton())+
+    `<div class="shop-controls">${tankPicker()}${state.hasTank?'<button class="small-button" data-act="open-supplies">Trang trí &amp; thiết bị chăm hồ</button>':''}<input id="shop-search" type="search" placeholder="Tìm theo tên cá, cây hoặc thiết bị" aria-label="Tìm trong cửa hàng" value="${esc(shopQuery)}"></div>
+    <div class="shop-strip">${pills(groups,storeFilter,'shop-filter')}<span class="balance-note">${icon('Wallet',16)} Số dư <b>${money(state.balance)}</b></span></div><div id="shop-grid" class="shop-grid"></div>`;
+  renderShopGrid();
+}
+function historyList() {
+  const filtered=state.transactions.filter(e=>historyFilter==='all'||historyFilter===e.type);
+  const kinds={deposit:['Ghi tiết kiệm','ArrowDownLeft'],purchase:['Mua trong hồ','ShoppingBag'],adjustment:['Kiểm quỹ','Wallet']};
+  if (!filtered.length) {
+    const title=state.transactions.length?'Chưa có giao dịch loại này':'Chưa có khoản tiết kiệm';
+    return `<div class="empty-state"><span>${icon('BookOpen',27)}</span><h3>${title}</h3>${state.transactions.length?'':`<button class="inline-action" data-act="deposit">${icon('Plus',15)} Ghi khoản đầu tiên</button>`}</div>`;
+  }
+  return `<div class="history-list">${filtered.map(e=>{
+    const incoming=e.type==='deposit', [label,symbol]=kinds[e.type];
+    const date=new Date(e.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    return `<div class="history-row"><span class="tile ${incoming?'mint':'blue'}">${icon(symbol,19)}</span><div><strong>${esc(e.label)}</strong><small>${label} · ${date}</small></div><b class="${incoming?'positive':''}">${incoming?'+':'−'}${money(e.amount)}</b></div>`;
+  }).join('')}</div>`;
+}
+function renderHistory() {
+  const metrics=[['Wallet','Còn trong quỹ',money(state.balance),'mint'],['HandCoins','Tổng đã bỏ ống',money(state.saved),'gold'],['ShoppingBag','Đã mua cho hồ',money(state.spent),'blue']];
+  $('#main').innerHTML=heading('Nhật ký tiết kiệm','Từng khoản bỏ ống, mua sắm và điều chỉnh quỹ.',depositButton())+
+  `<div class="metric-grid">${metrics.map(([ico,label,value,color])=>`<div class="metric panel"><span class="tile ${color}">${icon(ico,20)}</span><div><span>${label}</span><strong>${value}</strong></div></div>`).join('')}</div>
+  <div class="check-strip"><span>${icon('Flame',16)} ${state.streak} ngày ghi liên tiếp</span><button class="small-button" data-act="reconcile">${icon('Wallet',15)} Đếm lại quỹ</button></div>
+  <section class="panel log-panel"><div class="section-head"><h2>Lịch sử giao dịch</h2>${pills([['all','Tất cả'],['deposit','Bỏ ống'],['purchase','Mua sắm'],['adjustment','Kiểm quỹ']],historyFilter,'history-filter')}</div>${historyList()}</section>
+  <div class="backup-strip"><span>${icon('DatabaseBackup',18)} Bản sao lưu hồ cá</span><div><button class="small-button" data-act="export">${icon('Download',14)} Xuất bản lưu</button><button class="small-button" data-act="import">${icon('Upload',14)} Nhập bản lưu</button></div><input type="file" id="backup-input" accept="application/json,.json" hidden></div>
+  ${game.exportLegacySave()?'<button class="inline-action" data-act="legacy">Nhập khoản tiết kiệm từ bản cũ trên máy</button>':''}`;
+}
+function refreshHomeDetails(){
+  $('#room-status').innerHTML=roomStatus(state);
+  $('#room-picker-slot').innerHTML=tankPicker();
+  $('#tank-feed').innerHTML=roomAction(state,feedButton());
+  $('#studio-below').innerHTML=studioOverview(state,img);
+  homeDetailsPending=false;
+}
+function refresh(s) {
+  const prev=state;
+  state=s;
+  syncWaterSound();
+  const balance=$('#fund-balance');
+  if(balance)balance.textContent=money(state.balance);
+  if(studio&&route==='ho-ca'){
+    aquarium?.setState(s);
+    if(immersive){
+      homeDetailsPending=true;
+      if(s.activeTankId!==prev.activeTankId||Object.keys(s.tanks).length!==Object.keys(prev.tanks).length)syncVisitTarget();
+    }else refreshHomeDetails();
+  }else if(route==='ho-ca'){
+    if(!state.hasTank||state.activeTankId!==prev.activeTankId||Boolean(s.fish.length)!==Boolean(prev.fish.length)){
+      if(immersive)toggleExpand();
+      renderHome();
+    }else{
+      $('#tank-feed').innerHTML=feedButton();
+      $('#side-panels').innerHTML=walletPanel()+carePanel();
+      $('#stage-pump').innerHTML=pumpButton(s.activeTankId,s.filterId,s.ecology?.water);
+      $('#ecology-panel').innerHTML=ecologyPanel();
+      $('#fish-cards').innerHTML=collectionMarkup()||'<p class="empty-fish">Hồ đã sẵn sàng đón chú cá đầu tiên.</p>';
+      $('#species-count').textContent=`${fishKinds().length} loài`;
+      const signature=JSON.stringify(roomContents(s));
+      if(signature!==tankSignature){aquarium?.setContents(roomContents(s));tankSignature=signature;}
+    }
+  }else if(route==='cua-hang'&&document.activeElement?.id!=='shop-search')renderShop();
+  else if(studio&&route==='cham-soc')renderStudioCare();
+  else if(studio&&route==='bo-tri'){aquarium?.setState(s);renderStudioInventory();}
+  else if(route==='nhat-ky')renderHistory();
+  if(studio&&modalKind==='studio-setup')setup.refreshValidation();
+  if(modalKind==='move'){
+    if(dialog.dataset.fromTank!==s.activeTankId||!s.fish.length)dialog.close();else movePreview();
+  }
+  if(modalKind==='buy'&&!studio)renderBuyDialog(dialog.dataset.id,false);
+  if(modalKind==='deposit'){
+    if(!$('#amount') && !s.clockBehind && s.remainingToday>0)showDeposit();
+    else if($('#amount'))previewDeposit();
+  }
+}
+function renderPage(snapshot=game.getState()) {
+  if(modalKind==='studio-setup')setup.dispose();
+  if(dialog.open)dialog.close();
+  if(immersive){if(studio)setVisit(false,false);else toggleExpand();}
+  if(studio&&aquarium?.getPose)lastRoomPose=aquarium.getPose();
+  route=currentRoute();state=snapshot;
+  if(studio&&aquarium&&['ho-ca','bo-tri'].includes(route))aquarium.setPaused(true);
+  else {aquarium?.dispose();aquarium=null;studioRoomMount=null;}
+  renderFrame();
+  syncWaterSound();
+  if(route==='ho-ca')renderHome();else if(route==='cua-hang')renderShop();else if(route==='bo-tri')renderStudioInventory();else if(studio)renderStudioCare();else renderHistory();
+  document.title=`${routes[route][0]} · ${studio?'Thủy Cảnh':'AquaSave'}`;
+  window.scrollTo(0,0);
+}
+function modal(kind,contents,classes='') {
+  if(!dialog.open){lastFocus=document.activeElement;dialog.returnValue='';}
+  viewer?.dispose();viewer=null;
+  modalKind=kind;
+  previewSound=null;
+  syncWaterSound();
+  dialog.className=`modal ${classes}`;
+  dialog.innerHTML=`<div class="modal-shell">${btn('close','X','Đóng','modal-close')}${contents}</div>`;
+  if(!dialog.open)dialog.showModal();
+  document.body.classList.add('has-dialog');
+  aquarium?.setPaused(true);
+}
+function modalHeading(ico,title,desc) {
+  return `<div class="modal-heading"><span class="tile mint">${icon(ico,22)}</span><h2 id="dialog-title">${title}</h2><p>${desc}</p></div>`;
+}
+function formError(msg='') {
+  const el=$('.form-error',dialog);
+  if(el)el.textContent=msg;
+  else if(msg)showToast(msg,true);
+}
+function showDeposit() {
+  const blocked=state.clockBehind||!state.remainingToday;
+  modal('deposit',modalHeading('HandCoins','Ghi tiền bỏ ống','Để riêng tiền cho hồ cá, rồi ghi đúng số tiền vừa bỏ vào quỹ.')+
+    (blocked?`<div class="reward">${esc(state.clockBehind?'Ngày trên máy đang lùi so với nhật ký. Hãy kiểm tra lại ngày giờ.':`Bạn đã ghi đủ ${money(limits.dailyDeposit)} hôm nay. Hạn mức mới bắt đầu lúc 00:00, giờ Việt Nam.`)}</div><button class="primary full done" data-act="close">Đã hiểu</button>`:
+    `<form id="deposit-form"><div class="allowance"><span>Đã ghi hôm nay</span><b id="saved-today">${money(state.todaySaved)}</b></div>
+    <label for="amount">Số tiền vừa để riêng</label><div class="input-wrap"><input id="amount" name="amount" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="0" required autofocus><span>₫</span></div>
+    <div class="presets">${[20000,50000,200000,1000000].map(n=>`<button data-act="preset" data-value="${n}" type="button" ${n>state.remainingToday?'disabled':''}>${num(n)}</button>`).join('')}</div>
+    <div id="deposit-check" class="deposit-check" hidden><label for="counted-today">Tổng tiền thực tế đã bỏ ống hôm nay</label><small>Tổng ghi trong ngày đã vượt ${money(limits.reviewDailyDeposit)}. Hãy đếm lại và nhập tổng hôm nay, gồm cả khoản vừa thêm.</small><div class="input-wrap"><input id="counted-today" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="Nhập tổng vừa đếm"><span>₫</span></div></div>
+    <label for="note">Ghi chú <small>(tùy chọn)</small></label><input name="note" id="note" maxlength="100" placeholder="Ví dụ: Tiền cà phê đã bỏ ống">
+    <div class="reward"><span>${icon('Wallet',17)} Quỹ sau khi ghi</span><b id="preview-balance">${money(state.balance)}</b></div>
+    <p class="form-error" role="alert"></p><button class="primary full" type="submit">${icon('Check',17)} Ghi khoản đã để riêng</button></form>`));
+  if($('#amount')){previewDeposit();$('#amount').focus();}
+}
+function showReconcile() {
+  modal('reconcile',modalHeading('Wallet','Đếm lại quỹ','Đếm số tiền còn để riêng cho hồ. Nếu thiếu, bạn có thể ghi phần chênh lệch vào nhật ký.')+
+    `<form id="reconcile-form" data-balance="${state.balance}"><div class="allowance"><span>Số dư đang ghi</span><b>${money(state.balance)}</b></div>
+    <label for="counted">Số tiền đếm được</label><div class="input-wrap"><input id="counted" required inputmode="numeric" maxlength="24" value="${num(state.balance)}"><span>₫</span></div>
+    <div class="reward"><span>${icon('BookOpen',16)} Điều chỉnh giảm</span><b id="adjust-preview">0 ₫</b></div>
+    <p class="form-error" role="alert"></p><button class="primary full" type="submit">${icon('Check',17)} Xác nhận số đã đếm</button></form>`);
+}
+function showGoal() {
+  modal('goal',modalHeading('Target','Mục tiêu tiết kiệm','Chọn số tiền bạn muốn tích lũy để theo dõi tiến độ.')+
+  `<form id="goal-form"><label for="goal-name">Tên mục tiêu</label><input id="goal-name" required maxlength="60" value="${esc(currentGoalName())}"><label for="goal-amount">Số tiền mục tiêu</label><div class="input-wrap"><input id="goal-amount" inputmode="numeric" maxlength="16" required value="${num(state.goal.amount)}"><span>₫</span></div><p class="form-error" role="alert"></p><button type="submit" class="primary full">${icon('Check',17)} Lưu mục tiêu</button></form>`);
+}
+const samples={
+  tank:{name:'Bể cá vàng',fish:['goldfish','goldfish'],plants:['anubias','java_fern','buce'],filterId:'internal',matrixCount:1,caption:'Hai chú cá vàng đuôi quạt bơi quanh cụm ráy và dương xỉ. Bạn có thể đổi bộ lọc để xem từng kiểu dòng trả.'},
+  tank_long:{name:'Suối thủy sinh',fish:['swordtail','neon','swordtail','guppy','neon','neon','guppy','swordtail','neon','neon'],plants:['amazon_sword','java_fern','anubias','rotala','vallisneria','cryptocoryne','ludwigia','bacopa'],filterId:'hangon',matrixCount:2,caption:'Hồ có cả cá bảy màu trống và mái. Mở mục Cá con để ghép một cặp, gắn lưới và theo dõi lứa đầu tiên.'},
+  tank_bow:{name:'Hồ cá hổ',fish:['datnoid','neon','neon','neon'],plants:['amazon_sword','vallisneria','buce','cryptocoryne','java_fern'],filterId:'canister',matrixCount:3,caption:'Cá hổ vàng có thể ăn neon nhỏ. Thử cho cá ăn hoặc cho thời gian trôi qua để xem điều gì xảy ra trong hồ mẫu.'}
+};
+const sampleRooms=new Map();
+const emptySamples=new Map();
+const showingEmpty=new Set();
+function sampleRoom(id) {
+  const empty=showingEmpty.has(id), rooms=empty?emptySamples:sampleRooms;
+  if(rooms.has(id))return rooms.get(id);
+  const spec=samples[id], day=86400000;
+  const now=Math.floor((Date.now()+7*3600000)/day)*day+2*3600000;
+  const tank={id,fish:empty?[]:[...spec.fish],plants:[...spec.plants],filterId:spec.filterId,filters:{[spec.filterId]:spec.matrixCount},lastFedAt:null};
+  const sexes=tank.fish.map((fish,i)=>isLivebearer(fish)?(i===tank.fish.indexOf(fish)?'male':'female'):null);
+  startTankEcology(tank,now,true,5,sexes);
+  const room={tank,now,hours:0};
+  rooms.set(id,room);
+  return room;
+}
+function sampleContents(id) {
+  const {tank}=sampleRoom(id), ecology=ecologyView(tank);
+  return {tankId:id,fish:[...tank.fish],plants:tank.plants,filterId:tank.filterId,matrixCount:tank.filters[tank.filterId],flowPercent:ecology.water?.flowPercent??0,ecology};
+}
+function showDemo(id='tank_long') {
+  const sample=samples[id];if(!sample)return;
+  dialog.dataset.sample=id;
+  const room=sampleRoom(id), contents=sampleContents(id), eco=contents.ecology;
+  const last=eco.lastPredation, fedAt=Date.parse(room.tank.lastFedAt);
+  const empty=showingEmpty.has(id);
+  const caption=room.scenario&&room.scenario!=='original'?habitatDemos[room.scenario]+'. Mở Chăm hồ chuyên sâu để theo dõi và dùng các nút thời gian để thử.':empty?'Bật bơm rồi thêm nguồn amoniac bằng nút “Khởi động chu trình không cá”. Cho thời gian trôi qua và mở bảng kiểm tra nước để theo dõi vi sinh xử lý amoniac, rồi nitrit.':sample.caption;
+  const detail=`<div class="sample-choices">${pills(Object.entries(samples).map(([key,s])=>[key,s.name]),id,'sample')}</div><h2 id="dialog-title">${items[id].name}</h2><p>${caption}</p><label class="scenario-field">Tình huống nuôi cá <select id="habitat-demo">${Object.entries(habitatDemos).map(([k,v])=>`<option value="${k}" ${(room.scenario||'original')===k?'selected':''}>${v}</option>`).join('')}</select></label>${sampleFilterSelect(room.tank.filterId)}
+    <div class="demo-tools"><div class="demo-clock"><span>Ngày ${Math.floor(room.hours/24)+1} · ${new Date(room.now).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'})} · ${room.tank.fish.length} cá</span><div class="sample-time"><button class="small-button" data-act="demo-care" data-value="half-hour">Qua 30 phút</button><button class="small-button" data-act="demo-care" data-value="advance-six">Qua 6 giờ</button><button class="small-button" data-act="demo-care" data-value="advance">Qua 1 ngày</button><button class="small-button" data-act="demo-care" data-value="week">Qua 7 ngày</button>${eco.fishLife?.brood?.nextAt?'<button class="small-button" data-act="demo-care" data-value="next-stage">Đến mốc lứa trứng</button>':''}${room.scenario==='schooling'?'<button class="small-button" data-act="demo-care" data-value="add-barb">Thêm tứ vân mẫu</button>':''}</div></div>
+    <div class="demo-care-actions"><button class="small-button" data-act="demo-care" data-value="feed" ${(!room.tank.fish.length&&!visibleFry(eco))||foodUnavailable(eco)||room.now-fedAt<limits.feedIntervalMs?'disabled':''}>${foodUnavailable(eco)||'Cho ăn'}</button>
+    <button class="small-button" data-act="demo-care" data-value="waste" ${eco.waste>0?'':'disabled'}>Hút cặn · ${Math.round(eco.waste)}%</button>
+    <button class="small-button" data-act="demo-care" data-value="algae" ${eco.algae>0?'':'disabled'}>Cạo rêu · ${Math.round(eco.algae)}%</button></div>
+    <button class="inline-action sample-toggle" data-act="demo-empty">${empty?'Về đàn cá mẫu':'Thử hồ trống để gây vi sinh'}</button>
+    ${last?`<div class="demo-incident">${items[last.predatorId].name} đã ăn một con ${items[last.preyId].name.toLocaleLowerCase('vi')}.</div>`:''}</div>${dailyCare(id,eco,true,room.now,room.tank.fish.length,room.tank.lastFedAt)}${habitatPanel(id,eco,carePreferencesFor(id,true),true)}${waterDashboard(id,room.tank.filterId,eco.water,true)}`;
+  if(modalKind==='demo'&&dialog.open&&viewer){
+    $('#sample-description').innerHTML=detail;
+    $('#sample-pump').innerHTML=pumpButton(id,room.tank.filterId,eco.water,true);
+    viewer.setContents(contents);previewWaterSound(contents.filterId,contents.flowPercent,contents.ecology?.upkeep);return;
+  }
+  modal('demo',`<div class="viewer-stage demo-stage"><div id="demo-aquarium" class="aquarium-mount"></div><span class="model-tag">${icon('Waves',14)} HỒ MẪU</span><span id="sample-pump">${pumpButton(id,room.tank.filterId,eco.water,true)}</span><span class="viewer-hint">${icon('Hand',14)} Kéo để xoay hồ · Chạm vào cá để xem</span></div>
+    <div class="viewer-details" id="sample-description">${detail}</div>`,'viewer-modal');
+  viewer=mountAquarium($('#demo-aquarium'),{...contents,onFishClick:(key,index,sex)=>showInspect(key,false,dialog.dataset.sample,sex),onItemClick:key=>showInspect(key,false,dialog.dataset.sample),onFryClick:()=>openBrood(true)});
+  previewWaterSound(contents.filterId,contents.flowPercent,contents.ecology?.upkeep);
+}
+function setSampleFilter(id) {
+  if(modalKind!=='demo'||items[id]?.kind!=='filter')return;
+  const room=sampleRoom(dialog.dataset.sample);
+  if(!Object.hasOwn(room.tank.filters,id))room.tank.filters[id]=1;
+  room.tank.filterId=id;
+  showDemo(room.tank.id);
+}
+function sampleFilterSelect(active) {
+  return `<label class="sample-filter">Lọc đang lắp <select id="demo-filter">${catalog.filter(item=>item.kind==='filter').map(item=>`<option value="${item.id}" ${item.id===active?'selected':''}>${item.name}</option>`).join('')}</select></label>`;
+}
+function changeSampleWater(action) {
+  if(modalKind!=='demo')return;
+  const room=sampleRoom(dialog.dataset.sample), tank=room.tank;
+  if(action==='water-change')changeTankWater(tank,room.now);
+  else if(action==='rinse')rinseTankFilter(tank);
+  else if(action==='prime')primeTankCycle(tank);
+  else setTankPump(tank,action==='pump-on');
+  showDemo(tank.id);
+}
+function specimenFlowButton(percent) {
+  return `<button class="small-button" data-act="specimen-flow" data-value="${percent>0?'off':'on'}">${icon('Waves',15)} ${percent>0?'Thử tắt bơm':'Thử bật bơm'}</button>`;
+}
+function showHandbook() {
+  modal('handbook',modalHeading('BookOpen','Sổ tay nuôi cá','Các quy tắc đang áp dụng trong hồ của bạn.')+`<ol class="handbook">
+    <li><strong>Cho lọc chạy trước khi thả cá.</strong> Trong hồ trống, bật bơm rồi chọn “Khởi động chu trình không cá”. Kiểm tra amoniac và nitrit khi thời gian trôi qua. Lọc vi sinh xử lý hai chất này dần dần.</li>
+    <li><strong>Nhìn cửa trả nước.</strong> Lọc chìm tạo dòng dưới nước, lọc treo đổ qua mép máng. Khi mút bị nghẹt, dòng yếu đi. Giũ mút trong nước đã rút từ hồ để phục hồi dòng.</li>
+    <li><strong>Chăm đáy, kính và nước riêng.</strong> Hút cặn để lấy phân dưới đáy. Cạo kính để gỡ rêu. Thay 25% bằng nước đã khử clo và cùng nhiệt độ giúp pha loãng chất thải hòa tan.</li>
+    <li><strong>Chọn bạn cùng hồ.</strong> Neon và những loài sống đàn cần bạn cùng loài. Dành hồ riêng cho từng betta trống. Tách cá nhỏ khỏi cá săn mồi kể cả khi chúng được cho ăn đều.</li>
+    <li><strong>Canh bữa và giờ đèn.</strong> Chọn phần ăn theo độ no của đàn. Vớt hạt còn dư trước khi chúng phân hủy. Đặt giờ tắt đèn để cá có khoảng tối mỗi ngày và hạn chế rêu.</li>
+    <li><strong>Ương một lứa cá con.</strong> Ghép một cặp cùng loài trong mục Cá con. Cá bảy màu, đuôi kiếm, cá mún và bình tích đẻ con. Lưới có ngăn cho cá bột tránh cá mẹ và cá lớn. Khi con đủ lớn, chọn cho nhập đàn nếu hồ còn chỗ.</li>
+    <li><strong>Nhìn vạch nước và mặt kính.</strong> Châm bù khi nước bốc hơi, vớt váng ở mặt hồ và lau nắp đóng cặn. Khi bọt sủi yếu dần, kiểm tra đá sủi. Các thao tác nằm trong Chăm hồ chuyên sâu.</li>
+    <li><strong>Theo dõi cây và thức ăn.</strong> Tỉa bụi vảy ốc rậm rồi cắm ngọn sang góc khác. Kiểm tra trứng ốc trên lá mới và lượng thức ăn còn dư. Hũ đã mở xuống chất lượng nhanh hơn ở nơi nóng ẩm.</li>
+    <li><strong>Quan sát cá khi lớn.</strong> Cá mới có 30 phút làm quen nước trong túi. So chiều dài hồ và nhiệt kế với loài định mua. Cá tứ vân có thể rỉa vây dài, cá chạch có thể rúc cát. Cá hoàng kim bụng tím cần hang để đẻ, còn cá đĩa bột bám bố mẹ để ăn.</li>
+  </ol><button class="primary full" data-act="close">Về game</button>`,'handbook-modal');
+}
+function playSample(action) {
+  if(modalKind!=='demo')return;
+  const id=dialog.dataset.sample, room=sampleRoom(id);
+  if(action==='add-barb'&&room.scenario==='schooling'){
+    if(room.tank.fish.length>=12)throw new Error('Đàn mẫu đã đầy.');
+    room.tank.fish.push('tiger_barb');room.tank.breeding.sexes.push(null);addLifeFish(room.tank,'tiger_barb',room.now);
+  }else if(['advance','advance-six','half-hour','week','next-stage'].includes(action)){
+    const next=ecologyView(room.tank).fishLife?.brood?.nextAt;
+    const step=action==='next-stage'?Math.max(0,((next||room.now)-room.now)/3600000):{advance:24,'advance-six':6,'half-hour':.5,week:168}[action];
+    room.hours+=step;room.now+=step*3600000;
+    advanceTankEcology(room.tank,room.now);
+  }else if(action==='feed'){
+    const eco=ecologyView(room.tank);
+    if((!room.tank.fish.length&&!visibleFry(eco))||foodUnavailable(eco)||room.now<Date.parse(room.tank.lastFedAt)+limits.feedIntervalMs)return;
+    feedTankPortion(room.tank,carePreferencesFor(id,true).portion,room.now);
+    room.tank.lastFedAt=new Date(room.now).toISOString();
+    armTankHunt(room.tank,room.now);
+    viewer.feed();
+  }else if(Object.hasOwn(careLabels,action)){
+    cleanTankEcology(room.tank,action);
+  }
+  showDemo(id);
+}
+function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialog.dataset.backTo:'',chosenSex) {
+  const item=items[id];if(!item)return;
+  if(immersive&&!studio)toggleExpand();
+  if(hasSupplyIcon(item)){renderBuyDialog(id);return;}
+  const group=merchandise.filter(i=>i.kind===item.kind&&!hasSupplyIcon(i)), n=group.findIndex(i=>i.id===id);
+  const neighbor=step=>group[(n+group.length+step)%group.length].id;
+  const sample=samples[sampleId], owned=ownership(item);
+  const sampleTank=sample?sampleRoom(sampleId).tank:null;
+  const matrix=sampleTank?(sampleTank.filters[id]||0):(state.filters[id]||0);
+  const viewWater=sampleTank?ecologyView(sampleTank).water:state.ecology?.water;
+  const isFitted=(sampleTank?sampleTank.filterId:state.filterId)===id;
+  const flowPercent=isFitted?(viewWater?.flowPercent??100):100;
+  const subtitle=item.kind==='lamp'?`${item.watts} W · ${num(item.kelvin)} K`:item.latin||(item.action==='buyFood'?'Thức ăn cá':groupNames[item.kind]);
+  const sourceBreeding=sampleTank?ecologyView(sampleTank).breeding:state.ecology?.breeding;
+  const groupSex=sourceBreeding?.adults?.find(a=>a.speciesId===id);
+  const sex=chosenSex||$('#buy-sex')?.value||(groupSex?.female&&!groupSex.male?'female':'male');
+  const count=sample?sampleRoom(sampleId).tank.fish.filter(key=>key===id).length:fishTotal(id);
+  const label=item.kind==='fish'?`${count} con ${sample?'ở hồ mẫu':'trong hồ'}`:sample?groupNames[item.kind]:owned||groupNames[item.kind];
+  const placedFurniture=studio&&['stand','tank'].includes(item.kind)&&owned;
+  const staging=studio&&['stand','tank'].includes(item.kind)&&state.inventory[id]>0;
+  const placeAction=placedFurniture?`<button class="small-button" data-act="studio-move" data-id="${id}">Dời ${groupNames[item.kind].toLocaleLowerCase('vi')}</button>`:
+    staging?`<button class="small-button" data-act="studio-setup" data-id="${id}">Đặt vào phòng</button>`:'';
+  const addMedia=state.filterId===id && matrix<item.mediaSlots && !sampleId ? '<button class="small-button" data-act="buy" data-id="matrix">Thêm Matrix</button>':'';
+  const fittings=item.kind==='filter'?`<div class="matrix-spec"><span>${demonstrate?'Xem thử':'Ngăn lọc'} · ${demonstrate?1:matrix} / ${item.mediaSlots} phần Matrix</span>${matrix?'':`<button class="small-button" data-act="preview-matrix" data-id="${id}" data-value="${demonstrate?'0':'1'}">${demonstrate?'Xem ngăn trống':'Xem thử có Matrix'}</button>`}${addMedia}</div><p class="water-hint">${waterRoute[id]}</p><div id="specimen-pump" data-running="${Math.max(1,flowPercent||100)}">${specimenFlowButton(flowPercent)}</div>`:'';
+  modal('inspect',`<div class="viewer-stage ${item.color}"><div id="specimen"></div><span class="model-tag">${icon('Box',14)} MÔ HÌNH 3D</span><span class="viewer-hint">${icon('Hand',14)} Kéo để xoay 360°</span></div>
+    <div class="viewer-details"><div class="viewer-title-row"><div><h2 id="dialog-title">${item.name}</h2><em>${subtitle}</em></div><span class="qty">${label}</span></div><p>${item.description}</p>${sexSelect(id,sex,'inspect-sex')}${socialNote(id)}${fittings}${samples[sampleId]?`<button class="inline-action back-to-sample" data-act="sample" data-id="${sampleId}">‹ Về hồ mẫu</button>`:''}
+    ${item.kind==='lamp'?`<button class="small-button try-lamp" data-act="try-lamp" data-id="${id}">Thử đèn trên hồ mẫu</button>`:''}
+    ${placeAction}<div class="spec-controls">${group.length>1?`<div class="spec-page"><button class="small-button" aria-label="Mẫu trước" data-act="inspect" data-id="${neighbor(-1)}">‹</button><span>${n+1} / ${group.length}</span><button class="small-button" aria-label="Mẫu kế" data-act="inspect" data-id="${neighbor(1)}">›</button></div>`:'<span></span>'}
+    <button class="small-button" data-act="${owned&&(!studio||['tank','stand'].includes(item.kind))?'close':'buy'}" data-id="${id}">${owned&&(!studio||['tank','stand'].includes(item.kind))?'Đóng':`Mua · ${money(item.price)}`}</button></div></div>`,'viewer-modal');
+  dialog.dataset.backTo=sampleId||'';dialog.dataset.inspected=id;
+  viewer=mountItemViewer($('#specimen'),item,{matrixCount:demonstrate?1:matrix,flowPercent,sex,withStand:!studio});
+  if(item.kind==='filter')previewWaterSound(id,flowPercent);
+}
+function fishPurchaseNote(item) {
+  if(item.kind!=='fish'||!state.hasTank)return '';
+  const water=state.ecology?.water, notes=[];
+  if(state.ecology?.minerals)notes.push(communityAdvice(communityPlan(state.activeTankId,[...state.fish,item.id])));
+  if(!state.filterId)notes.push('Hồ chưa lắp lọc. Chất thải sẽ tích tụ khi thả cá.');
+  else if(!water?.pumpOn)notes.push('Bơm đang tắt. Bật lại để nước có thể đi qua lọc.');
+  else if(water.oxygen<40||Math.max(water.ammonia,water.nitrite)>=40||state.ecology?.minerals?.ammoniaRisk>=50)notes.push('Nước đang gây căng thẳng cho cá. Kiểm tra oxy, amoniac và nitrit trước khi thả thêm.');
+  else if(water.maturity<40)notes.push('Lọc còn mới. Thả cá từ từ và theo dõi amoniac, nitrit trong hồ.');
+  const target=schoolTarget(item.id), count=state.fish.filter(id=>id===item.id).length;
+  if(target&&count<target)notes.push(`Đàn trong hồ hiện có ${count} con cùng loài. Từ ${target} con, chúng sẽ bơi theo nhóm.`);
+  return notes.length?`<p class="fish-purchase-note">${notes.join(' ')}</p>`:'';
+}
+function renderBuyDialog(id,open=true) {
+  const item=items[id];if(!item)return;
+  if(studio){
+    const issue=game.purchaseIssue(id);
+    const art=hasSupplyIcon(item)?`<div class="purchase-pic model-art">${supplyArt(item)}</div>`:`<button class="purchase-pic model-art ${item.color}" data-act="inspect" data-id="${id}"><img src="${img(id)}" alt=""><span class="viewer-hint">${icon('Orbit',15)} Xem 360°</span></button>`;
+    const quantity=['tank','stand'].includes(item.kind)?'':'<label class="studio-quantity">Số lượng <input id="studio-buy-count" type="number" inputmode="numeric" min="1" step="1" value="1"></label>';
+    const contents=art+`<div class="purchase-copy"><h2 id="dialog-title">${item.name}</h2><p>${item.description}</p>${socialNote(id)}${quantity}
+      <div class="purchase-price"><span>Thành tiền</span><b id="studio-total">${money(item.price)}</b></div>
+      <p>${issue?esc(issue):item.action==='buyFood'?'Mua xong, mở gói từ kho hoặc từ nút Cho ăn của hồ.':'Mua vào kho. Bạn chọn hồ và vị trí khi bố trí.'}</p><p class="form-error" role="alert"></p>
+      <button class="primary full" data-act="confirm-buy" data-id="${id}" ${issue?'disabled':''}>${icon('ShoppingBag',17)} Mua vào kho</button></div>`;
+    if(open){modal('buy',contents,'purchase-modal');dialog.dataset.id=id;}
+    else {const shell=$('.modal-shell',dialog);if(shell)shell.innerHTML=btn('close','X','Đóng','modal-close')+contents;}
+    return;
+  }
+  const target=state.activeTankId||'', filter=state.filterId||'';
+  if(!open && item.kind!=='tank' && (target!==dialog.dataset.targetTank || (item.kind==='media'&&filter!==dialog.dataset.targetFilter))){
+    dialog.close();showToast('Hồ hoặc bộ lọc vừa thay đổi. Hãy chọn lại vật phẩm.');return;
+  }
+  const group=state.ecology?.breeding?.adults?.find(a=>a.speciesId===id);
+  const selected=(!open?$('#buy-sex')?.value:modalKind==='inspect'&&dialog.dataset.inspected===id?$('#inspect-sex')?.value:null)||(group?.male&&!group.female?'female':'male');
+  const quarantine=item.kind==='fish'&&!open&&$('#buy-quarantine')?.checked===true;
+  const station=state.ecology?.welfare;
+  const routeChoice=item.kind==='fish'&&station?.hasQuarantine?`<label class="quarantine-choice"><input id="buy-quarantine" type="checkbox" ${quarantine?'checked':''} ${station.quarantine&&!quarantine?'disabled':''}>${station.quarantine?'Bể cách ly đang có cá':'Đưa cá mới vào bể cách ly riêng'}</label>`:'';
+  const price=item.price, issue=game.purchaseIssue(id,quarantine);
+  const risks=item.kind==='fish'&&target&&!quarantine?game.stockingRisks(id,target):[];
+  let action=`<button class="primary full" data-act="confirm-buy" data-id="${id}" ${issue?'disabled':''}>${icon('ShoppingBag',17)} ${risks.length?'Mua và nuôi chung':'Xác nhận mua'}</button>`;
+  if(item.kind!=='tank'&&!state.hasTank)action='<button class="primary full" data-act="buy" data-id="tank">Xem hồ đầu tiên</button>';
+  else if(issue.startsWith('Cần thêm'))action=`<button class="primary full" data-act="deposit">${icon('Plus',16)} Ghi tiết kiệm</button>`;
+  else if(item.kind==='media'&&!filter)action='<button class="primary full" data-act="buy" data-id="internal">Xem lọc chìm</button>';
+  const destination=item.kind==='tank'?'':`<div class="purchase-balance"><span>${item.kind==='media'?'Lắp vào':'Thêm vào hồ'}</span><b>${item.kind==='media'&&filter?items[filter].name+' · ':''}${target?items[target].name:'Chưa có hồ'}</b></div>`;
+  const contents=`<button class="purchase-pic model-art item-${item.kind} ${item.color}" data-act="inspect" data-id="${id}" aria-label="Xem ${item.name} 360°"><img src="${img(id)}" alt=""><span class="viewer-hint">${icon('Orbit',15)} Xem 360°</span></button>
+    <div class="purchase-copy"><h2 id="dialog-title">${item.name}</h2><p>${item.description}</p>${destination}${routeChoice}${sexSelect(id,selected,'buy-sex')}${riskBox(risks)}${quarantine?'<p>Con cá sẽ ở bể riêng. Kiểm tra đàn và nước của hồ chính trước khi cho nhập đàn.</p>':fishPurchaseNote(item)}${item.kind==='fish'?shopFishInfo(item.id,target,state.ecology?.upkeep?.temperature??22):''}
+    ${item.kind==='lamp'&&target?'<p>Đèn sẽ được lắp ngay. Bạn có thể đổi lại đèn cũ trong mục Đèn hồ.</p>':''}<div class="purchase-price"><span>Giá mua</span><b>${money(price)}</b></div>
+    <div class="purchase-balance"><span>Còn trong quỹ</span><b>${money(state.balance)}</b></div>
+    ${!issue?`<div class="purchase-balance"><span>Còn lại sau khi mua</span><b>${money(state.balance-price)}</b></div>`:''}
+    ${issue?`<p class="purchase-issue">${esc(issue)}</p>`:''}<p class="form-error" role="alert"></p>${action}</div>`;
+  dialog.dataset.buyRisks=JSON.stringify(risks);
+  if(open){modal('buy',contents,'purchase-modal');Object.assign(dialog.dataset,{id,targetTank:target,targetFilter:filter});}
+  else {const shell=$('.modal-shell',dialog);if(shell)shell.innerHTML=btn('close','X','Đóng','modal-close')+contents;}
+}
+function parseAmount(text) {
+  const value=text.trim();
+  if(!/^(?:\d+|\d{1,3}(?:[. ,]\d{3})+)$/.test(value))return NaN;
+  return Number(value.replace(/[. ,]/g,''));
+}
+function previewDeposit() {
+  const field=$('#amount'), amount=parseAmount(field.value);
+  let issue='';
+  if(state.clockBehind)issue='Hãy kiểm tra ngày giờ trên máy.';
+  else if(amount>state.remainingToday)issue=`Game nhận tối đa ${money(limits.dailyDeposit)} mỗi ngày. Hôm nay còn ${money(state.remainingToday)}.`;
+  else if(field.value&&(!Number.isSafeInteger(amount)||amount<=0))issue='Hãy nhập số đồng nguyên lớn hơn 0.';
+  const add=!issue&&Number.isSafeInteger(amount)?amount:0;
+  const total=state.todaySaved+add;
+  const review=add>0&&total>limits.reviewDailyDeposit;
+  const check=$('#counted-today');
+  check.disabled=!review;
+  check.required=review;
+  $('#deposit-check').hidden=!review;
+  if(!review)check.value='';
+  const matches=!review||parseAmount(check.value)===total;
+  $('#preview-balance').textContent=money(state.balance+add);
+  $('#saved-today').textContent=money(state.todaySaved);
+  $('#deposit-form button[type="submit"]').disabled=Boolean(issue)||!add||!matches;
+  for(const b of document.querySelectorAll('.presets button')){
+    b.disabled=Number(b.dataset.value)>state.remainingToday;
+    b.classList.toggle('chosen',Number(b.dataset.value)===amount);
+  }
+  if(review&&check.value&&!matches)issue='Số vừa đếm chưa khớp tổng các khoản hôm nay. Hãy kiểm tra lại cả hai ô.';
+  formError(issue);
+}
+let roomWasFullscreen=false;
+function setVisit(enter,updateHistory=true){
+  const frame=$('#tank-frame');if(!frame||enter===immersive)return;
+  immersive=enter;
+  frame.classList.toggle('immersive',enter);
+  document.body.classList.toggle('in-tank',enter);
+  document.body.classList.toggle('room-entered',enter);
+  if(enter){
+    roomStockFilter='all';shoppingInRoom=false;syncVisitTarget();
+    if(updateHistory&&!history.state?.thuyCanhRoom)history.pushState({thuyCanhRoom:true},'',location.href);
+    if(window.AquaSaveAndroid?.setRoomImmersive)window.AquaSaveAndroid.setRoomImmersive(true);
+    else if(document.fullscreenEnabled&&!document.fullscreenElement){
+      const root=document.documentElement;
+      root.requestFullscreen({navigationUI:'hide'}).then(()=>{
+        if(immersive)roomWasFullscreen=true;
+        else if(document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});
+      }).catch(()=>{});
+    }
+    $('.room-leave',frame)?.focus({preventScroll:true});
+  }else{
+    shoppingInRoom=false;
+    if(homeDetailsPending&&$('#studio-below'))refreshHomeDetails();
+    if(window.AquaSaveAndroid?.setRoomImmersive)window.AquaSaveAndroid.setRoomImmersive(false);
+    if(roomWasFullscreen&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+    roomWasFullscreen=false;
+    if(updateHistory&&history.state?.thuyCanhRoom)history.back();
+    $('.enter-room-control',frame)?.focus({preventScroll:true});
+  }
+}
+function backInRoom(){
+  if(!studio||!immersive)return false;
+  if(!dialog.open){setVisit(false);return true;}
+  if(modalKind==='room-shop'){openRoomStock();return true;}
+  if(shoppingInRoom&&['buy','inspect'].includes(modalKind)){openRoomShop();return true;}
+  if(modalKind==='studio-setup')setup.dispose();
+  shoppingInRoom=false;dialog.close();return true;
+}
+if(studio){
+  window.thuyCanhBack=backInRoom;
+  window.addEventListener('popstate',()=>{
+    if(immersive&&!history.state?.thuyCanhRoom){
+      if(dialog.open&&currentRoute()==='ho-ca'){
+        history.pushState({thuyCanhRoom:true},'',location.href);backInRoom();
+      }else setVisit(false,false);
+    }else if(!immersive&&history.state?.thuyCanhRoom&&currentRoute()==='ho-ca')setVisit(true,false);
+  });
+}
+function toggleExpand() {
+  if(studio){setVisit(!immersive);return;}
+  const frame=$('#tank-frame');if(!frame)return;
+  immersive=!immersive;
+  frame.classList.toggle('immersive',immersive);
+  document.body.classList.toggle('in-tank',immersive);
+  const control=$('[data-act="expand"]',frame);
+  control.innerHTML=icon(immersive?'X':'Maximize',17);
+  control.setAttribute('aria-label',studio?(immersive?'Thu gọn phòng':'Toàn màn hình'):(immersive?'Thu gọn hồ cá':'Mở rộng hồ cá'));
+  control.title=control.getAttribute('aria-label');
+  control.focus({preventScroll:true});
+}
+async function feedOwned(room) {
+  await game.feed(undefined,room,carePreferencesFor(room,false).portion);
+  aquarium?.feed();playBubbles();
+  showToast(state.ecology?.husbandry?.canSkim?'Đã rải thức ăn. Còn hạt thừa trong hồ.':'Đã cho đàn cá ăn.');
+}
+function fitSampleLamp(tank,id) {
+  if(id&&!Object.hasOwn(tank.lighting?.owned||{},id))buyLamp(tank,id);
+  else if(tank.lighting)equipLamp(tank,id);
+}
+async function handleLampControl(control) {
+  const panel=control.closest('.life-panel'),id=panel.dataset.lifeTank,demo=panel.dataset.lifeDemo==='true';
+  const from=control.closest('.lamp-controls').dataset.mounted||null;
+  const setting=control.matches('select')?'equip':control.dataset.setting;
+  const value=setting==='equip'?control.value||null:setting==='level'?Number(control.dataset.option):control.dataset.option==='on';
+  if(!demo){await game.changeLamp(setting,value,id,from);return;}
+  if(modalKind!=='demo'||dialog.dataset.sample!==id)return;
+  const tank=sampleRoom(id).tank;
+  if((tank.lighting?.active||null)!==from)return;
+  if(setting==='equip')fitSampleLamp(tank,value);
+  else if(setting==='level')setLampLevel(tank,value);
+  else setLampPower(tank,value);
+  showDemo(id);
+}
+async function handleLifeControl(button) {
+  const panel=button.closest('.life-panel');
+  const id=panel.dataset.lifeTank, demo=panel.dataset.lifeDemo==='true';
+  if(demo?(modalKind!=='demo'||dialog.dataset.sample!==id):state.activeTankId!==id)return;
+  const {value:action,option}=button.dataset, prefs=carePreferencesFor(id,demo);
+  if(action==='see'){
+    if(studio&&!demo){location.hash='ho-ca';return;}
+    $(demo?'#demo-aquarium':'#tank-stage')?.scrollIntoView({block:'center'});return;
+  }
+  if(action==='tab'||action==='portion'){
+    prefs[action]=option;updateLifePanel(id,demo);return;
+  }
+  if(demo){
+    const room=sampleRoom(id), tank=room.tank;
+    if(action==='serve')return playSample('feed');
+    if(action==='light')setLightHours(tank,Number(option));
+    else if(action==='skim')skimLeftovers(tank);
+    else if(action==='pair')pairLivebearers(tank,option,room.now);
+    else if(action==='cover'&&id==='tank_long'){
+      if(tank.plants.length===1 && room.denseGarden){
+        tank.plants=room.denseGarden.plants;
+        tank.garden.patches=room.denseGarden.patches;
+        room.denseGarden=null;
+      }else{
+        room.denseGarden={plants:tank.plants,patches:tank.garden.patches};
+        tank.plants=['anubias'];
+        tank.garden.patches=tank.garden.patches.filter(p=>p.id==='anubias');
+      }
+    }
+    else if(action==='net')setNursery(tank,option==='on',room.now);
+    else if(action==='release'){recruitLivebearers(tank,room.now);armTankHunt(tank,room.now);}
+    else if(action==='jump'){
+      const brood=ecologyView(tank).breeding;
+      const target=brood.stage==='pregnant'?brood.dueAt:brood.stage==='fry'?brood.readyAt:0;
+      if(target>room.now){room.hours+=(target-room.now)/3600000;room.now=target;advanceTankEcology(tank,target);}
+    }
+    showDemo(id);return;
+  }
+  if(action==='serve')await feedOwned(id);
+  else if(action==='light')await game.setLight(Number(option),id);
+  else if(action==='skim')await game.removeLeftovers(id);
+  else if(action==='pair')await game.startBreeding(option,id);
+  else if(action==='net')await game.setNursery(option==='on',id);
+  else if(action==='release')await game.releaseFry(id);
+}
+async function perform(fn) {
+  if(actionBusy)return;
+  actionBusy=true;
+  try{await fn();}catch(e){if(dialog.open)formError(e.message);else showToast(e.message,true);}finally{actionBusy=false;}
+}
+document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-act]');if(!button||button.disabled)return;
+  const {act,id,value}=button.dataset;
+  if(studio&&act.startsWith('studio-')){
+    if(act==='studio-funds')modal('funds',modalHeading('Wallet','Ví phòng nuôi',`<strong>${money(state.balance)}</strong><br>Ví luôn đầy để bạn thử mọi cách bố trí và nuôi cá.`));
+    if(act==='studio-menu')modal('menu',modalHeading('SlidersHorizontal','Tùy chọn','Thủy Cảnh')+`<div class="studio-menu-grid"><button data-act="sound">Âm thanh · ${soundOn?'Bật':'Tắt'}</button><button data-act="demo">Xem hồ mẫu</button><button data-act="handbook">Sổ tay nuôi cá</button><button data-act="export">Xuất bản lưu</button><button data-act="import">Nhập bản lưu</button></div>`);
+    if(act==='studio-jump')jumpStudioCare(value);
+    if(act==='studio-group'){studioGroup=id;renderStudioCare();}
+    if(act==='studio-room-exit'){setVisit(false);return;}
+    if(act==='studio-room-shop'){roomShopFilter=state.hasTank?'hardscape':'furniture';openRoomShop();return;}
+    if(act==='studio-shop-tab'){roomShopFilter=id;openRoomShop();return;}
+    if(act==='studio-edit-stock'){setup.dispose();openRoomStock();return;}
+    if(act==='studio-back-stock'){openRoomStock();return;}
+    if(act==='studio-room-stock-tab'){inventoryTab=id;roomStockFilter='all';openRoomStock();return;}
+    if(act==='studio-room-stock-filter'){roomStockFilter=id;openRoomStock();return;}
+    if(act==='studio-room-stock'){if(!immersive)setVisit(true);roomStockFilter='all';inventoryTab=Object.values(state.inventory||{}).some(Boolean)?'stored':Object.keys(state.stands||{}).length||state.hasTank?'placed':'stored';openRoomStock();}
+    if(act==='studio-inventory-tab'){inventoryTab=id;if(modalKind==='room-stock')openRoomStock();else renderStudioInventory();}
+    if(act==='studio-tank-shop')shopCategory('tank');
+    if(act==='studio-stand-shop')shopCategory('stand');
+    if(act==='studio-furniture-shop')shopCategory('furniture');
+    if(act==='studio-fish-shop')shopCategory('fish');
+    if(act==='studio-food-shop')shopCategory('food');
+    if(act==='studio-setup'||act==='studio-move')setup.open(id,act==='studio-move',button.dataset.key||id);
+    if(act==='studio-commit')await perform(()=>setup.commit());
+    if(act==='studio-recover')await perform(()=>setup.recover(button.dataset.key||id));
+    if(act==='studio-feed')showStudioFeed();
+    return;
+  }
+  if(act==='deposit')showDeposit();
+  if(act==='goal')showGoal();
+  if(act==='reconcile')showReconcile();
+  if(act==='inspect')showInspect(id);
+  if(act==='demo'){sampleRooms.clear();emptySamples.clear();showingEmpty.clear();for(const k of carePreferences.keys())if(!k.startsWith('owned-'))carePreferences.delete(k);showDemo();}
+  if(act==='demo-empty'&&modalKind==='demo'){
+    const key=dialog.dataset.sample;
+    if(showingEmpty.has(key))showingEmpty.delete(key);else showingEmpty.add(key);
+    showDemo(key);
+  }
+  if(act==='demo-care')await perform(()=>playSample(value));
+  if(act==='sample')showDemo(id);
+  if(act==='demo-water')await perform(()=>changeSampleWater(value));
+  if(act==='handbook')showHandbook();
+  if(act==='specimen-flow'){
+    const controls=$('#specimen-pump'), flow=value==='on'?Number(controls.dataset.running):0;
+    viewer?.setFlowPercent(flow);previewWaterSound(previewSound?.filterId,flow);
+    controls.innerHTML=specimenFlowButton(flow);
+  }
+  if(act==='preview-matrix')showInspect(id,value==='1');
+  if(act==='buy')renderBuyDialog(id);
+  if(act==='close'){if(!backInRoom())dialog.close();}
+  if(act==='preset'){$('#amount').value=num(Number(value));previewDeposit();$('#amount').focus();}
+  if(act==='expand')toggleExpand();
+  if(act==='zoom-in')aquarium?.zoom(1);
+  if(act==='zoom-out')aquarium?.zoom(-1);
+  if(act==='reset')aquarium?.resetView();
+  if(act==='sound')await perform(async()=>{await setAmbient(!soundOn);soundOn=!soundOn;syncWaterSound();renderSound();if(studio&&modalKind==='menu')dialog.close();showToast(soundOn?'Đã bật âm thanh hồ cá.':'Đã tắt âm thanh hồ cá.');});
+  if(act==='habitat')await perform(()=>handleHabitat(button));
+  if(act==='open-supplies'){
+    if(studio){shopCategory('supply');return;}
+    carePreferencesFor(state.activeTankId,false).habitatTab='fish';
+    carePreferencesFor(state.activeTankId,false).habitatOpen=true;
+    location.hash='ho-ca';
+    requestAnimationFrame(()=>document.querySelector('.habitat-panel')?.scrollIntoView({block:'start'}));
+  }
+  if(act==='water-care')await perform(async()=>{
+    const room=button.dataset.tank, filter=button.dataset.filter;
+    if(value==='water-change'){await game.changeWater(room);showToast('Đã thay 25% nước bằng nước đã khử clo, cùng nhiệt độ.');}
+    else if(value==='prime'){await game.primeCycle(room);showToast('Đã thêm nguồn amoniac để nuôi vi sinh trong hồ trống.');}
+    else if(value==='rinse'){await game.rinseFilter(room,filter);showToast('Đã giũ mút lọc trong nước hồ và giữ lại vật liệu vi sinh.');}
+    else {await game.setPump(value==='pump-on',room,filter);showToast(value==='pump-on'?'Đã bật bơm.':'Đã tắt bơm.');}
+  });
+  if(act==='move-fish')showMove();
+  if(act==='clean-tank')await perform(async()=>{await game.cleanTank(value,state.activeTankId);showToast(value==='algae'?'Đã cạo rêu trên kính.':'Đã hút cặn dưới đáy hồ.');});
+  if(act==='life')await perform(()=>handleLifeControl(button));
+  if(act==='lamp-control')await perform(()=>handleLampControl(button));
+  if(act==='shop-lamps'){shopQuery='';storeFilter='lamp';if(currentRoute()==='cua-hang')renderShop();else location.hash='cua-hang';}
+  if(act==='try-lamp'&&items[id]?.kind==='lamp'){
+    const room=samples[dialog.dataset.backTo]?dialog.dataset.backTo:'tank_long';
+    fitSampleLamp(sampleRoom(room).tank,id);carePreferencesFor(room,true).tab='light';showDemo(room);
+  }
+  if(act==='feed')await perform(()=>feedOwned(state.activeTankId));
+  if(act==='shop-filter'){storeFilter=id;renderShop();}
+  if(act==='history-filter'){historyFilter=id;renderHistory();}
+  if(act==='confirm-buy')await perform(async()=>{
+    if(studio){
+      const count=Number($('#studio-buy-count')?.value??1);
+      await game.buyStock(id,count);
+      if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}else dialog.close();
+      showToast(`Đã thêm ${num(count)} × ${items[id].name.toLowerCase()} vào kho.`);return;
+    }
+    await game.buy(id,undefined,dialog.dataset.targetTank||null,dialog.dataset.targetFilter||null,dialog.dataset.buyRisks,$('#buy-sex')?.value,true,$('#buy-quarantine')?.checked===true);
+    dialog.close();playBubbles();showToast(items[id].kind==='media'?'Đã đặt một phần Matrix vào ngăn lọc.':'Đã mua '+items[id].name.toLocaleLowerCase('vi')+'.');
+  });
+  if(act==='export')await perform(async()=>{
+    const json=game.exportSave();
+    if(window.AquaSaveAndroid?.exportBackup){window.AquaSaveAndroid.exportBackup(json);return;}
+    const file=new Blob([json],{type:'application/json'}), url=URL.createObjectURL(file);
+    const link=document.createElement('a');link.href=url;link.download=`${studio?'ThuyCanh':'AquaSave'}-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  });
+  if(act==='import')$('#backup-input').click();
+  if(act==='legacy')await perform(async()=>{
+    const json=game.exportLegacySave();
+    if(json)confirmRestore(json,'bản cũ trên máy');
+  });
+  if(act==='restore')await perform(async()=>{
+    if(!recoveryJson)return;
+    await game.importSave(recoveryJson);
+    dialog.close();showToast('Đã nhập bản lưu.');
+  });
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='studio-buy-count'){const q=Number(e.target.value),item=items[dialog.dataset.id];$('#studio-total').textContent=Number.isSafeInteger(q)&&q>0&&Number.isSafeInteger(q*item.price)?money(q*item.price):'—';}
+  if(e.target.id==='shop-search'){shopQuery=e.target.value;renderShopGrid();}
+  if(e.target.id==='amount'||e.target.id==='counted-today')previewDeposit();
+  if(e.target.id==='counted'){
+    const amount=parseAmount(e.target.value);
+    $('#adjust-preview').textContent=Number.isSafeInteger(amount)&&amount>=0?money(Math.max(0,state.balance-amount)):'—';
+    formError('');
+  }
+});
+function confirmRestore(json,title) {
+  let info;
+  try{info=JSON.parse(json);}catch{throw new Error('Tệp đã chọn không phải bản lưu AquaSave hợp lệ.');}
+  if(info?.format!==(studio?'thuy-canh':'aqua-savings')||!(studio?[9,10]:[1,2,3,4,5,6,7,8,9]).includes(info.version))throw new Error('Tệp đã chọn không thuộc phiên bản ứng dụng này.');
+  const legacy=info.version===1;
+  const desc=legacy?
+    `Chỉ nhập các khoản bỏ ống, tối đa ${money(limits.legacyDailyDeposit)} mỗi ngày. Bạn sẽ bắt đầu lại với hồ và vật phẩm chưa mua. Bản nhập sẽ thay thế tiến trình hiện tại.`:
+    `Dữ liệu từ <b>${esc(title)}</b> sẽ thay thế quỹ và hồ hiện tại.`;
+  recoveryJson=json;
+  modal('restore',modalHeading('DatabaseBackup',legacy?'Chuyển các khoản bỏ ống cũ?':'Khôi phục hồ cá?',desc)+
+  `<p class="form-error" role="alert"></p><div class="modal-actions"><button class="small-button" data-act="close">Hủy</button><button class="primary" data-act="restore">${legacy?'Chuyển khoản đã ghi':'Khôi phục bản lưu'}</button></div>`);
+}
+document.addEventListener('toggle',e=>{
+  if(e.target.matches?.('.habitat-panel')&&e.target.isConnected){
+    const {room,demo}=e.target.dataset;carePreferencesFor(room,demo==='true').habitatOpen=e.target.open;
+  }
+},true);
+async function handleHabitat(button){
+  const panel=button.closest('.habitat-panel'), id=panel.dataset.room, demo=panel.dataset.demo==='true';
+  const action=button.dataset.action||button.dataset.habitatSetting;
+  const value=button.dataset.habitatSetting?JSON.parse(button.value):button.dataset.choice===undefined?undefined:JSON.parse(button.dataset.choice);
+  if(demo?(modalKind!=='demo'||dialog.dataset.sample!==id):state.activeTankId!==id)return;
+  carePreferencesFor(id,demo).habitatOpen=true;
+  if(demo){
+    const room=sampleRoom(id);
+    applyAdvancedCare(room.tank,action,value,room.now);
+    if(['recruitEggs','isolateBag','releaseQuarantine'].includes(action))armTankHunt(room.tank,room.now);
+    showDemo(id);
+  }else {
+    const supply=studio?supplyForCare(action,value):null;
+    if(supply){if(state.inventory[supply.id])setup.open(supply.id);else renderBuyDialog(supply.id);return;}
+    await game.habitat(action,value,id,undefined,button.dataset.bagStart?Number(button.dataset.bagStart):undefined);
+  }
+  showToast('Đã cập nhật '+(demo?'hồ mẫu.':'hồ của bạn.'));
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='buy-quarantine'){renderBuyDialog(dialog.dataset.id,false);return;}
+  if(e.target.matches('[data-lamp-equip]')){perform(()=>handleLampControl(e.target));return;}
+  if(e.target.id==='habitat-demo'){
+    const id=dialog.dataset.sample,scenario=e.target.value;
+    const base=sampleRoom(id);
+    showingEmpty.delete(id);
+    if(scenario==='original')sampleRooms.delete(id);
+    else sampleRooms.set(id,{tank:scenarioTank(id,scenario,base.now),now:base.now,hours:0,scenario});
+    const prefs=carePreferencesFor(id,true);prefs.habitatOpen=scenario!=='original';prefs.habitatTab=({waterlab:'minerals',isolation:'welfare',feeding:'welfare',planting:'planting',garden:'plants'})[scenario]||'fish';
+    showDemo(id);return;
+  }
+  if(e.target.matches('[data-habitat-tab]')){
+    const panel=e.target.closest('.habitat-panel'),id=panel.dataset.room,demo=panel.dataset.demo==='true';
+    const prefs=carePreferencesFor(id,demo);prefs.habitatTab=e.target.value;prefs.habitatOpen=true;
+    if(demo)showDemo(id);else if(studio)renderStudioCare();else $('#ecology-panel').innerHTML=ecologyPanel();return;
+  }
+  if(e.target.matches('[data-habitat-setting]')){perform(()=>handleHabitat(e.target));return;}
+  if(e.target.id==='move-room'||e.target.id==='move-species'){movePreview();return;}
+  if(e.target.id==='inspect-sex'){showInspect(dialog.dataset.inspected,false,dialog.dataset.backTo,e.target.value);return;}
+  if(e.target.id==='demo-filter'){setSampleFilter(e.target.value);return;}
+  if(e.target.id==='room-stock-target'||e.target.id==='visit-select'){
+    const next=e.target.value,fromStock=e.target.id==='room-stock-target';
+    perform(async()=>{await game.selectTank(next);if(fromStock&&dialog.open&&modalKind==='room-stock')openRoomStock();});return;
+  }
+  if(e.target.id==='room-select') {perform(async()=>{try{await game.selectTank(e.target.value);}finally{if(e.target.isConnected)e.target.value=state.activeTankId;}});return;}
+  if(e.target.id==='filter-select'){perform(async()=>{try{await game.installFilter(e.target.value,state.activeTankId);}finally{if(e.target.isConnected)e.target.value=state.filterId;}});return;}
+  if(e.target.id!=='backup-input'||!e.target.files.length)return;
+  const file=e.target.files[0];e.target.value='';
+  perform(async()=>{
+    if(file.size>20000000)throw new Error('Tệp vượt quá dung lượng bản lưu cho phép.');
+    confirmRestore(await file.text(),file.name);
+  });
+});
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='studio-meal-form')perform(async()=>{
+    const count=Number(e.target.elements.scoops.value),room=e.target.dataset.room;
+    await game.feedSpoons(count,room);dialog.close();aquarium?.feed(count);playBubbles();showToast(`Đã rải ${num(count)} muỗng vào hồ.`);
+  });
+  if(e.target.id==='move-form')perform(async()=>{
+    const [fish,sex]=$('#move-species').value.split('/'), to=$('#move-room').value;
+    await game.moveFish(fish,to,dialog.dataset.fromTank,undefined,dialog.dataset.moveRisks,sex);dialog.close();showToast(`Đã chuyển ${items[fish].name.toLocaleLowerCase('vi')} sang ${items[to].name.toLocaleLowerCase('vi')}.`);
+  });
+  if(e.target.id==='deposit-form')perform(async()=>{
+    const n=parseAmount($('#amount').value);const counted=$('#counted-today');await game.deposit(n,$('#note').value,undefined,counted.disabled?undefined:parseAmount(counted.value));dialog.close();playBubbles();showToast(`Đã bỏ ống ${money(n)}. Quỹ còn ${money(state.balance)}.`);
+  });
+  if(e.target.id==='reconcile-form')perform(async()=>{
+    const counted=parseAmount($('#counted').value);
+    if(!Number.isSafeInteger(counted)||counted<0)throw new Error('Hãy nhập số đồng nguyên từ 0 trở lên.');
+    if(counted>state.balance)throw new Error('Hãy dùng Ghi tiết kiệm để thêm tiền mới trong hạn mức ngày.');
+    if(counted===state.balance){dialog.close();showToast('Số tiền đếm được khớp với quỹ.');return;}
+    await game.reconcile(counted,undefined,Number($('#reconcile-form').dataset.balance));dialog.close();showToast('Đã điều chỉnh số dư và ghi vào nhật ký.');
+  });
+  if(e.target.id==='goal-form')perform(async()=>{await game.setGoal($('#goal-name').value,parseAmount($('#goal-amount').value));dialog.close();showToast('Đã lưu mục tiêu tiết kiệm.');});
+});
+dialog.addEventListener('cancel',e=>{if(immersive&&studio){e.preventDefault();backInRoom();}});
+dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(!backInRoom())dialog.close();}}});
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  viewer?.dispose();viewer=null;modalKind='';recoveryJson=null;
+  previewSound=null;syncWaterSound();
+  document.body.classList.remove('has-dialog');aquarium?.setPaused(document.hidden||studio&&route!=='ho-ca');
+  if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&immersive&&!dialog.open){e.preventDefault();toggleExpand();}});
+document.addEventListener('visibilitychange',()=>{aquarium?.setPaused(document.hidden||dialog.open||studio&&route!=='ho-ca');viewer?.setPaused?.(document.hidden);syncWaterSound();});
+let startingEcology=false;
+function beginEcology(s) {
+  if(!s.needsEcologyStart||startingEcology)return;
+  startingEcology=true;
+  game.startEcology().catch(error=>showToast(error.message,true)).finally(()=>{startingEcology=false;});
+}
+async function openGame() {
+  let snapshot,warning;
+  try {
+    snapshot=await game.startEcology();
+  }catch(error) {
+    warning=error.message;
+    try{snapshot=game.getState();}
+    catch{
+      $('#app').innerHTML=`<main class="boot-note" role="alert"><p>${esc(warning)}</p><button type="button" class="small-button" id="retry-open">Thử mở lại</button></main>`;
+      $('#retry-open').addEventListener('click',()=>location.reload());
+      return;
+    }
+  }
+  renderPage(snapshot);
+  if(studio&&history.state?.thuyCanhRoom&&route==='ho-ca')setVisit(true,false);
+  window.addEventListener('hashchange',()=>renderPage());
+  game.subscribe(s=>{refresh(s);beginEcology(s);});
+  if(warning)showToast(warning,true);
+}
+openGame();
