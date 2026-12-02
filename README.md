@@ -2,11 +2,15 @@
 
 Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.3.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
-- **iPhone** · Mở đường dẫn kết thúc bằng `/thuy-canh/` trên máy chủ Wi-Fi của game bằng Safari. Thêm biểu tượng qua **Chia sẻ → Thêm vào Màn hình chính**. Mở lại từ địa chỉ HTTP nội bộ cần máy tính đang chạy máy chủ. Có thể đặt thư mục `mobile/thuy-canh/` trên máy chủ HTTPS tin cậy để dùng bộ nhớ ngoại tuyến.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.3.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
+- **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
 
-**Di chuyển trong bản 1.3.** Vào phòng 3D rồi giữ cần ở góc dưới bên trái. Đẩy nhẹ để đi chậm, đẩy ra ngoài để đi nhanh hơn. Dùng ngón phải vuốt để nhìn quanh, hoặc kéo món đồ khi đang bố trí. Thả cần để dừng. Mặt nước và thành kính thay đổi theo góc nhìn. Khi đến gần hồ, bạn có thể quan sát gợn nước gần đầu ra của lọc, vây mỏng và vảy cá dưới ánh sáng. [Ảnh phòng và cần di chuyển](./art/thuy-canh/phong-1.3.png) · [Cá vàng nhìn nghiêng](./art/thuy-canh/ca-vang-1.3.png).
+**Chơi ngang trong bản 1.4.** Trên Android, nhấn **Vào phòng 3D** hoặc mở một món để bố trí trong không gian 3D. Game chuyển sang màn hình ngang và trả về hướng của điện thoại khi thoát. Trên iPhone, xoay máy ngang và tắt khóa hướng dọc nếu cần. Kho đồ và bảng đặt món nằm bên phải, cần di chuyển nằm bên trái. Trong cửa hàng, dùng ô tìm kiếm hoặc nút danh mục để tìm đồ.
+
+Chạm nút hai công tắc ở góc phải để mở **Điều khiển**. Tại đây bạn có thể chỉnh âm lượng, mở hồ mẫu, xem sổ tay và chuyển bản lưu. [Ảnh màn hình ngang](./art/thuy-canh/phong-ngang-1.4.png) · [Bảng Điều khiển](./art/thuy-canh/dieu-khien-1.4.png) · [Kho mở trong phòng 3D](./art/thuy-canh/kho-ngang-1.4.png).
+
+**Di chuyển.** Vào phòng 3D rồi giữ cần ở góc dưới bên trái. Đẩy nhẹ để đi chậm, đẩy ra ngoài để đi nhanh hơn. Dùng ngón phải vuốt để nhìn quanh, hoặc kéo món đồ khi đang bố trí. Thả cần để dừng. Mặt nước và thành kính thay đổi theo góc nhìn. Khi đến gần hồ, bạn có thể quan sát gợn nước gần đầu ra của lọc, vây mỏng và vảy cá dưới ánh sáng. [Ảnh phòng và cần di chuyển](./art/thuy-canh/phong-1.3.png) · [Cá vàng nhìn nghiêng](./art/thuy-canh/ca-vang-1.3.png).
 
 **Dựng phòng.** Nhấn **Vào phòng 3D** để đi vào phòng toàn màn hình. Mở **Kho đồ** ngay trong phòng để lấy đồ, dời đồ đã đặt hoặc mua thêm từ cửa hàng. Bạn có thể xếp nhiều món liên tiếp. Nhấn **Ra khỏi phòng** để trở lại màn hình nuôi cá. Mua kệ và hồ riêng trong **Cửa hàng**. Từ phòng, nhấn **Bố trí**, chọn kệ trong kho rồi chạm hoặc kéo trên sàn 3D. Xoay hai ngón để chỉnh hướng kệ rồi xác nhận. Chọn hồ để đặt trực tiếp trên sàn hoặc lên một mặt kệ đủ rộng. Vuốt một ngón để nhìn quanh và chạm sàn để bước tới đó. Kéo hai ngón để tiến, lùi hoặc bước ngang. Đang đặt đồ, dùng một ngón để dời món đó hoặc chọn **Nhìn quanh** để đổi hướng nhìn. Trên máy tính có thể dùng WASD. Khi bố trí cây, đá hay cát, góc nhìn tiến lại gần hồ. Dùng **Đã bố trí** để dời đồ. Muốn dời một kệ đang đỡ hồ, dời hồ xuống sàn trước.
 

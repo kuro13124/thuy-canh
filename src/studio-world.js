@@ -297,6 +297,7 @@ export function mountStudioRoom(container,options){
   configure(options);navigation.reset();
   if(options.pose)navigation.setPose(options.pose);
   else if(editing&&!furnitureEdit)focusPreview();
+  else if(!editing&&state.activeTankId)navigation.aim(fixtures.get(state.activeTankId),state.activeTankId,false,49);
   const controls={setState(next){state=next;sync();},
     setPreview(next){
       if(!active||failed)return;

@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -53,6 +54,7 @@ public final class GameActivity extends Activity {
             + "worker-src blob:; media-src data: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'";
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     private WebView game;
+    private boolean roomImmersive;
     private ValueCallback<Uri[]> importSelection;
     private Uri pendingExport;
     private static long anchorWall, anchorElapsed;
@@ -63,7 +65,17 @@ public final class GameActivity extends Activity {
         edition = AppEdition.of(this);
         initializeSavingsClock(this);
         FrameLayout root = new FrameLayout(this);
-        int backdrop = edition == AppEdition.STUDIO ? Color.rgb(12, 25, 28) : Color.rgb(11, 18, 32);
+        int backdrop = edition == AppEdition.STUDIO ? Color.rgb(12, 25, 37) : Color.rgb(11, 18, 32);
+        if (edition == AppEdition.STUDIO) {
+            if (Build.VERSION.SDK_INT < 35) {
+                getWindow().setStatusBarColor(backdrop);
+                getWindow().setNavigationBarColor(backdrop);
+            }
+            // A process restored by Android starts on the dashboard with a fresh WebView.
+            if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_USER) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);
+            }
+        }
         root.setBackgroundColor(backdrop);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -175,6 +187,14 @@ public final class GameActivity extends Activity {
         clockReady = true;
     }
 
+    private void setRoomMode(boolean entered) {
+        roomImmersive = entered;
+        int orientation = entered ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_USER;
+        if (getRequestedOrientation() != orientation) setRequestedOrientation(orientation);
+        setRoomBars(entered);
+    }
+
     private void setRoomBars(boolean entered) {
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController bars = getWindow().getInsetsController();
@@ -194,7 +214,7 @@ public final class GameActivity extends Activity {
 
     private final class GameBridge {
         @JavascriptInterface public void setRoomImmersive(boolean entered) {
-            if (edition == AppEdition.STUDIO) runOnUiThread(() -> setRoomBars(entered));
+            if (edition == AppEdition.STUDIO) runOnUiThread(() -> setRoomMode(entered));
         }
 
         @JavascriptInterface public long savingsTimeMillis() {
@@ -209,8 +229,9 @@ public final class GameActivity extends Activity {
             files.execute(() -> {
                 try {
                     JSONObject backup = new JSONObject(data);
+                    int version = backup.optInt("version", -1);
                     if (!edition.backupFormat.equals(backup.getString("format")) || backup.optJSONArray("events") == null
-                            || (edition == AppEdition.STUDIO && backup.getInt("version") != 9)) {
+                            || (edition == AppEdition.STUDIO && version != 9 && version != 10)) {
                         throw new JSONException("Wrong edition");
                     }
                 } catch (JSONException error) {
@@ -314,6 +335,10 @@ public final class GameActivity extends Activity {
     }
 
     @Override public void onBackPressed() { handleBack(); }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && roomImmersive) setRoomBars(true);
+    }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (game.getUrl() != null) state.putString("route", Uri.parse(game.getUrl()).getFragment());

@@ -1,4 +1,11 @@
 let audio, output, waterGain, tone, motorGain;
+let masterGain = 0.16;
+
+export function setAmbientVolume(percent) {
+  if (!Number.isFinite(percent)) return;
+  masterGain = Math.min(100, Math.max(0, percent)) / 100 * .2;
+  if (output) output.gain.setTargetAtTime(masterGain, audio.currentTime, .035);
+}
 
 export function setWaterSound(id,percent=0,upkeep=null,muted=false) {
   if (!waterGain) return;
@@ -21,7 +28,7 @@ export async function setAmbient(enabled) {
   if (!audio) {
     audio = new Audio();
     output = audio.createGain();
-    output.gain.value = 0.16;
+    output.gain.value = masterGain;
     output.connect(audio.destination);
     const buffer = audio.createBuffer(1, audio.sampleRate * 6, audio.sampleRate);
     const samples = buffer.getChannelData(0);

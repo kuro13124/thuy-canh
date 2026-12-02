@@ -14,9 +14,10 @@ const symbol=item=>item.icon||kindIcons[item.kind];
 const isFurniture=item=>item?.kind==='tank'||item?.kind==='stand';
 const fixedFixtures=new Set(['supply_heater','supply_skimmer','supply_airpump','supply_cave']);
 const spatial=item=>canPositionItem(item.id)||item.kind==='filter'||item.kind==='media'||fixedFixtures.has(item.id);
-const title=item=>item.name;
+const stockKinds={tank:'Hồ cá',stand:'Kệ đỡ',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Máy lọc',media:'Vật liệu lọc',lamp:'Đèn',rock:'Đá trang trí',substrate:'Nền cát',supply:'Vật tư'};
+export const itemType=item=>item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
 const clamp=n=>Math.min(1,Math.max(0,n));
-const thumb=(item,img)=>item.kind==='supply'&&item.action!=='buyFood'?'<i class="setup-supply-icon">'+icon(symbol(item),26)+'</i>':'<img src="'+img(item.id)+'" alt="">';
+const thumb=(item,img)=>item.kind==='supply'&&item.action!=='buyFood'?'<span class="setup-supply-icon">'+icon(symbol(item),26)+'</span>':'<img src="'+img(item.id)+'" alt="">';
 
 export function installedItems(state,room){
   const rows=[];
@@ -57,20 +58,23 @@ export function installedItems(state,room){
 
 export function setupPage(state,picker,img,section){
   const stored=section==='stored',room=state.tanks[state.activeTankId];
-  const inventory=stored?Object.entries(state.inventory||{}).filter(([id,n])=>n>0&&studioItem(id)):null;
+  const inventory=Object.entries(state.inventory||{}).filter(([id,n])=>n>0&&studioItem(id));
+  const placed=installedItems(state,room);
   const rows=stored?inventory.map(([id,n])=>{
     const item=studioItem(id);
-    return '<button class="studio-species" data-act="studio-setup" data-id="'+id+'">'+thumb(item,img)+'<span><b>'+title(item)+'</b><small>Trong kho · '+numbers.format(n)+'</small></span>'+icon('ChevronRight',17)+'</button>';
-  }):installedItems(state,room).map(({item,key,info,move,recover})=>{
+    return '<button type="button" class="studio-species setup-stock-item" data-act="studio-setup" data-id="'+id+'"><i class="setup-thumb">'+thumb(item,img)+'</i><span><b>'+item.name+'</b><small>'+itemType(item)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+n+'">×'+numbers.format(n)+'</span>'+icon('ChevronRight',15)+'</button>';
+  }):placed.map(({item,key,info,move,recover})=>{
     const attrs=' data-id="'+item.id+'" data-key="'+key+'"';
     const recoveryIssue=isFurniture(item)?roomRecoveryIssue(state,item.id):'';
     const actions=(move?'<button data-act="studio-move"'+attrs+' aria-label="Di chuyển '+item.name+' · '+info+'">'+icon('MousePointer2',17)+'</button>':'')+
       (recover?'<button data-act="studio-recover"'+(recoveryIssue?' disabled title="'+recoveryIssue+'"':'')+attrs+' aria-label="Thu về kho '+item.name+' · '+info+'">'+icon('ShoppingBag',17)+'</button>':'');
-    return '<article class="studio-species setup-row">'+thumb(item,img)+'<span><b>'+title(item)+'</b><small>'+info+'</small></span><div class="setup-row-actions">'+actions+'</div></article>';
+    return '<article class="studio-species setup-row"><i class="setup-thumb">'+thumb(item,img)+'</i><span><b>'+item.name+'</b><small>'+info+'</small></span><div class="setup-row-actions">'+actions+'</div></article>';
   });
-  return '<div class="studio-title"><div><h1>Bố trí</h1><p>Chọn vật phẩm để sắp đặt phòng và hồ cá.</p></div>'+picker+'</div>'+
-    '<div class="studio-segments"><button data-act="studio-inventory-tab" data-id="stored" aria-pressed="'+stored+'">Trong kho</button><button data-act="studio-inventory-tab" data-id="placed" aria-pressed="'+!stored+'">Đã bố trí</button></div>'+
-    (rows.length?'<div class="studio-inventory-list">'+rows.join('')+'</div>':'<div class="studio-empty">'+icon('Layers',34)+'<h2>'+(stored?'Kho đang trống':'Chưa đặt vật phẩm')+'</h2><p>'+(stored?'Mua vật phẩm ở cửa hàng rồi quay lại đây.':'Chọn một chiếc kệ hoặc hồ trong kho rồi đặt vào phòng 3D.')+'</p><a class="small-button" href="#cua-hang">Mở cửa hàng</a></div>');
+  const storeLink='<a class="small-button" href="#cua-hang">'+icon('ShoppingBag',17)+' Mở cửa hàng</a>';
+  const emptyAction=!stored&&inventory.length?'<button class="small-button" data-act="studio-inventory-tab" data-id="stored">'+icon('Layers',17)+' Chọn từ kho</button>':storeLink;
+  return '<section class="setup-inventory"><div class="studio-title"><h1>Bố trí</h1>'+picker+'</div>'+
+    '<div class="studio-segments setup-tabs" role="group" aria-label="Vị trí vật phẩm"><button data-act="studio-inventory-tab" data-id="stored" aria-pressed="'+stored+'">Trong kho</button><button data-act="studio-inventory-tab" data-id="placed" aria-pressed="'+!stored+'">Đã bố trí</button></div>'+
+    (rows.length?'<div class="studio-inventory-list">'+rows.join('')+'</div>':'<div class="studio-empty setup-empty"><span class="setup-empty-icon">'+icon('Layers',29)+'</span><h2>'+(stored?'Kho đang trống':'Chưa đặt vật phẩm')+'</h2><p>'+(stored?'Mua kệ, hồ và đồ trang trí để bắt đầu.':'Chọn một món trong kho để đặt vào phòng.')+'</p>'+emptyAction+'</div>')+'</section>';
 }
 
 function slideAxis(item,room){
@@ -81,19 +85,25 @@ function slideAxis(item,room){
 }
 const walkDirections={forward:[0,1],back:[0,-1],left:[-1,0],right:[1,0]};
 const walkKeys={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
-function viewportMarkup(item,roomControls=''){
-  const positioning=canPositionItem(item.id),furniture=isFurniture(item);
+function viewportMarkup(item,header,stock,fields,commitButton){
+  const positioning=canPositionItem(item.id);
   return `<section class="placement-view" aria-label="Bố trí trong phòng 3D">
     <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
       <div class="placement-status" aria-live="polite"><span>Đang mở phòng 3D…</span></div>
-      <button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button>
-    </div>${roomControls?'<aside class="room-edit-controls" aria-label="Điều chỉnh vật đang đặt">':''}
-    <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
-      ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon('MousePointer2',15)} Đặt vị trí</button>`:''}
-      <button type="button" data-room-mode="look" aria-pressed="${!positioning}">${icon('Orbit',16)} Nhìn quanh</button></div>
-      ${furniture?`<output class="placement-angle" aria-label="Hướng xoay">0°</output>`:''}</div>
-    <p class="placement-hint"></p>${roomControls?roomControls+'</aside>':''}
-    </section>`;
+    </div>
+    <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button></div>
+    <aside class="room-edit-controls" aria-label="Điều chỉnh vật đang đặt">
+      <div class="edit-panel-scroll">${header}
+        <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
+          ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon('MousePointer2',15)} Đặt vị trí</button>`:''}
+          <button type="button" data-room-mode="look" aria-pressed="${!positioning}">${icon('Orbit',16)} Nhìn quanh</button>
+        </div></div>
+        <div class="placement-guidance"><p class="placement-hint"></p>${isFurniture(item)?'<output class="placement-angle" aria-label="Hướng xoay">0°</output>':''}</div>
+        ${fields?'<div class="setup-fields">'+fields+'</div>':''}
+      </div>
+      <div class="setup-footer"><p class="form-error" role="status" aria-live="polite"></p><div class="room-edit-actions">${commitButton}</div></div>
+    </aside>
+  </section>`;
 }
 function supportChoices(state,item){
   return '<option value="">Sàn phòng</option>'+Object.values(state.stands||{}).map(stand=>{
@@ -217,11 +227,11 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   }
   function hintText(opts){
     const {item,mode,miss}=session;
-    if(opts.coverage==='full')return 'Cát sẽ phủ toàn bộ đáy. Vuốt để nhìn quanh, lướt hai ngón để đi.';
-    if(mode==='look')return 'Vuốt để nhìn quanh. Chạm sàn để đi tới, hoặc lướt hai ngón để di chuyển.';
+    if(opts.coverage==='full')return 'Cát sẽ phủ toàn bộ đáy hồ.';
+    if(mode==='look')return 'Vuốt để nhìn quanh. Chạm sàn để đi tới.';
     if(miss)return isFurniture(item)?'Chạm vào phần sàn hoặc mặt kệ đang nhìn thấy.':'Chạm vào vị trí bên trong hồ đang chọn.';
     if(item.kind==='tank'&&session.position.standId)return 'Hồ đang nằm giữa mặt kệ. Chạm xuống sàn để dời hồ.';
-    if(isFurniture(item))return (item.kind==='tank'?'Chạm sàn hoặc mặt kệ để đặt hồ.':'Chạm sàn để đặt kệ.')+' Kéo để dời đồ, xoay hai ngón để đổi hướng.';
+    if(isFurniture(item))return (item.kind==='tank'?'Chạm sàn hoặc kệ để đặt hồ.':'Kéo trên sàn để đặt kệ.')+' Xoay bằng hai ngón.';
     const axis=slideAxis(item,room());
     if(axis==='rear')return 'Chạm hoặc kéo dọc thành sau của hồ để chọn vị trí gắn.';
     if(axis==='side')return 'Trượt dọc thành bên, cạnh máng lọc.';
@@ -380,19 +390,17 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const header='<div class="modal-heading"><span class="tile mint">'+icon(symbol(item),22)+'</span><div><h2 id="dialog-title">'+item.name+'</h2><p>'+where+'</p></div></div>';
     const stock=entered?'<button type="button" class="room-edit-stock" data-act="studio-edit-stock" title="Bỏ thay đổi chưa lưu và mở kho đồ">'+icon('ShoppingBag',17)+' Kho đồ</button>':'';
     const commitButton='<button type="button" class="primary full" data-act="studio-commit">'+icon('Check',17)+' '+actionLabel(item,moving)+'</button>';
-    const controls=(fields?'<div class="setup-fields">'+fields+'</div>':'')+
-      '<p class="form-error" role="status" aria-live="polite"></p>'+(immersiveEdit?'<div class="room-edit-actions">'+commitButton+'</div>':commitButton);
-    const footer='<div class="setup-footer">'+controls+(!showWorld?stock:'')+'</div>';
-    const presentation=immersiveEdit?header+stock+viewportMarkup(item,footer):header+(showWorld?viewportMarkup(item):'')+footer;
-    const classes=immersiveEdit?'setup-dialog spatial-dialog room-placement-dialog':showWorld?'setup-dialog spatial-dialog':'setup-dialog';
+    const footer='<div class="setup-footer">'+(fields?'<div class="setup-fields">'+fields+'</div>':'')+'<p class="form-error" role="status" aria-live="polite"></p>'+commitButton+stock+'</div>';
+    const presentation=showWorld?viewportMarkup(item,header,stock,fields,commitButton):header+footer;
+    const classes=showWorld?'setup-dialog spatial-dialog setup-workspace'+(immersiveEdit?' room-placement-dialog':''):'setup-dialog';
     modal('studio-setup','<div data-setup-form>'+presentation+'</div>',classes);
     session.ui=editorControls();
     session.opts=readOptions();
-    if(immersiveEdit){
+    if(showWorld){
       const cancel=find('.modal-close');
       cancel.className='room-edit-cancel';
       cancel.textContent='Hủy';
-      cancel.title='Hủy bố trí và trở về phòng';
+      cancel.title=entered?'Hủy bố trí và trở về phòng':'Hủy bố trí';
       cancel.setAttribute('aria-label',cancel.title);
       find('.room-edit-actions').prepend(cancel);
       const title=find('#dialog-title');title.tabIndex=-1;title.focus({preventScroll:true});

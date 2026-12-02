@@ -33,7 +33,7 @@ export function firstPersonCamera(stage,fixtures) {
   function reset(){
     setPose({x:1.02,y:1.50,z:ROOM_DEPTH/2-.17,yaw:.53,pitch:-.43,fov:65});
   }
-  function aim(target,id,close){
+  function aim(target,id,close,fov=close?54:65){
     if(!target)return reset();
     const p=worldPoint(target.position,target.height);
     const footprint=roomFootprints[id],h=footprint?.height??.42;
@@ -45,12 +45,13 @@ export function firstPersonCamera(stage,fixtures) {
       const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/6;
       const dir=preferred.clone().applyAxisAngle(v(0,1,0),offset);
       const eye=p.clone().addScaledVector(dir,distance);
-      if(Math.abs(eye.x)<ROOM_WIDTH/2-.11&&Math.abs(eye.z)<ROOM_DEPTH/2-.11){best=eye;break;}
+      if(Math.abs(eye.x)<ROOM_WIDTH/2-.11&&Math.abs(eye.z)<ROOM_DEPTH/2-.11&&(close||!collision(eye))){best=eye;break;}
     }
+    if(!best&&!close)return reset();
     best??=p.clone().addScaledVector(preferred,distance);
     best.y=close?p.y+h+distance*.64:Math.max(1.08,p.y+h+.28);
     const look=p.clone().add(v(0,close?h*.50:h*.58,0)).sub(best).normalize();
-    setPose({x:best.x,y:best.y,z:best.z,yaw:Math.atan2(-look.x,-look.z),pitch:Math.asin(look.y),fov:close?54:65});
+    setPose({x:best.x,y:best.y,z:best.z,yaw:Math.atan2(-look.x,-look.z),pitch:Math.asin(look.y),fov});
   }
   function look(dx,dy){
     yaw-=dx*.0045;pitch=clamp(pitch-dy*.0041,-1.49,1.35);apply();

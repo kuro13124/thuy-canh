@@ -1,6 +1,6 @@
 import './studio-room-stock.css';
 import {icon} from './icons.js';
-import {installedItems} from './studio-setup.js';
+import {installedItems,itemType} from './studio-setup.js';
 import {studioItem} from './studio-inventory.js';
 import {isRoomFurniture,roomRecoveryIssue} from './studio-room-layout.js';
 
@@ -15,18 +15,18 @@ function category(item){
   return 'gear';
 }
 function thumbnail(item,img){
-  if(item.kind==='supply'&&item.action!=='buyFood')return '<i class="room-stock-glyph">'+icon(item.icon,24)+'</i>';
+  if(item.kind==='supply'&&item.action!=='buyFood')return '<span class="room-stock-glyph">'+icon(item.icon,24)+'</span>';
   return '<img src="'+img(item.id)+'" alt="" decoding="async">';
 }
 function heldRow({item,quantity},img){
   return '<button type="button" class="room-stock-row held" data-act="studio-setup" data-id="'+item.id+'">'+
-    thumbnail(item,img)+'<span class="stock-item-text"><b>'+item.name+'</b><small>Trong kho · '+fmt.format(quantity)+'</small></span>'+icon('ChevronRight',16)+'</button>';
+    '<i class="setup-thumb">'+thumbnail(item,img)+'</i><span class="stock-item-text"><b>'+item.name+'</b><small>'+itemType(item)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+quantity+'">×'+fmt.format(quantity)+'</span>'+icon('ChevronRight',15)+'</button>';
 }
 function placedRow(row,state,img){
   const {item,move,recover,info,key}=row;
   const attrs=' data-id="'+item.id+'" data-key="'+key+'"';
   const issue=recover&&isRoomFurniture(item.id)?roomRecoveryIssue(state,item.id):'';
-  const details=thumbnail(item,img)+'<span class="stock-item-text"><b>'+item.name+'</b><small>'+info+'</small></span>';
+  const details='<i class="setup-thumb">'+thumbnail(item,img)+'</i><span class="stock-item-text"><b>'+item.name+'</b><small>'+info+'</small></span>';
   const first=move?'<button type="button" data-act="studio-move"'+attrs+' class="room-stock-move" aria-label="Dời '+item.name+'">'+details+'<span class="replace-caption">Dời</span></button>':
     '<div class="room-stock-static">'+details+'</div>';
   return '<article class="room-stock-row placed">'+first+
@@ -51,6 +51,6 @@ export function roomStockSheet(state,img,{section='stored',filter='all'}={}){
   const roomChoice=targets.length>1?'<label class="room-stock-target">Hồ đang chọn <select id="room-stock-target">'+targets.map(id=>'<option value="'+id+'" '+(id===state.activeTankId?'selected':'')+'>'+studioItem(id).name+'</option>').join('')+'</select></label>':'';
   const list=shown.length?'<div class="room-stock-items" aria-label="'+(held?'Vật phẩm trong kho':'Vật phẩm đã đặt')+'">'+shown.map(row=>held?heldRow(row,img):placedRow(row,state,img)).join('')+'</div>':
     '<p class="room-stock-empty">'+(held?'Kho đang trống. Mua một chiếc kệ hoặc hồ để bắt đầu.':'Chưa có vật phẩm nào được đặt.')+'</p>';
-  return '<section class="room-stock-content"><header class="room-stock-head"><h2 id="dialog-title">Kho vật phẩm</h2><button type="button" class="room-stock-shop" data-act="studio-room-shop">'+icon('ShoppingBag',16)+' Cửa hàng</button></header>'+
+  return '<section class="room-stock-content"><header class="room-stock-head"><h2 id="dialog-title">Kho vật phẩm</h2><button type="button" class="room-stock-shop" data-act="studio-room-shop" aria-label="Cửa hàng" title="Cửa hàng">'+icon('ShoppingBag',17)+'<span>Cửa hàng</span></button></header>'+
     '<div class="room-stock-tabs" aria-label="Vị trí vật phẩm">'+tabs+'</div>'+roomChoice+filters+list+'</section>';
 }
