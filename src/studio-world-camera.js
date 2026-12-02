@@ -83,14 +83,15 @@ export function firstPersonCamera(stage,fixtures) {
   function walkTo(p){
     destination=p.clone();stage.invalidate();
   }
+  function stopDestination(){destination=null;}
   const keymap={KeyW:'north',ArrowUp:'north',KeyS:'south',ArrowDown:'south',KeyA:'west',ArrowLeft:'west',KeyD:'east',ArrowRight:'east'};
   function keydown(e){if(keymap[e.code]){e.preventDefault();keys.add(e.code);}}
   function keyup(e){keys.delete(e.code);}
   function stop(){keys.clear();destination=null;side=forward=0;}
   canvas.tabIndex=0;canvas.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',stop);
-  return {setPose,getPose,reset,aim,look,walk,walkTo,stop,
+  return {setPose,getPose,reset,aim,look,walk,walkTo,stop,stopDestination,
     zoom(n){camera.fov=clamp(camera.fov*(n>0?.83:1/.83),38,82);apply();},
-    setWalking(x,z){side=clamp(x,-1,1);forward=clamp(z,-1,1);},
+    setWalking(x,z){destination=null;side=clamp(x,-1,1);forward=clamp(z,-1,1);stage.invalidate();},
     step(dt){
       const held=key=>Array.from(keys).some(code=>keymap[code]===key);
       const x=side+Number(held('east'))-Number(held('west')),z=forward+Number(held('north'))-Number(held('south'));

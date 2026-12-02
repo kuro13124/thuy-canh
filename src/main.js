@@ -863,6 +863,7 @@ function setVisit(enter,updateHistory=true){
     $('.room-leave',frame)?.focus({preventScroll:true});
   }else{
     shoppingInRoom=false;
+    aquarium?.stopMovement?.();
     if(homeDetailsPending&&$('#studio-below'))refreshHomeDetails();
     if(window.AquaSaveAndroid?.setRoomImmersive)window.AquaSaveAndroid.setRoomImmersive(false);
     if(roomWasFullscreen&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});

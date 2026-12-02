@@ -32,7 +32,7 @@ export function studioScene(state,picker,feedButton) {
         <div class="room-visit-bar"><button class="room-leave" data-act="studio-room-exit">${icon('ArrowLeft',18)} Ra khỏi phòng</button><span id="visit-tank"></span></div>
         <div class="room-visit-tools"><button class="room-recenter" data-act="reset" aria-label="Trở về cửa phòng" title="Trở về cửa phòng">${icon('RotateCcw',18)}</button><button class="visit-inventory" data-act="studio-room-stock">${icon('PackageOpen',21)} Kho đồ</button></div>
         <button class="room-build" data-act="studio-room-stock" aria-label="Mở kho để bố trí đồ">${icon('Layers',16)} Bố trí</button></div>
-      <div class="studio-scene-foot"><span>${icon('Hand',17)} <span class="room-gestures">Chạm sàn để đi · Vuốt để nhìn<small>Kéo hai ngón để bước ngang, tiến hoặc lùi</small></span></span><div id="tank-feed">${roomAction(state,feedButton)}</div></div></section>
+      <div class="studio-scene-foot"><span>${icon('Hand',17)} <span class="room-gestures">Chạm sàn để đi · Vuốt để nhìn<small>Trong phòng 3D, dùng cần trái để di chuyển trên màn hình cảm ứng.</small></span></span><div id="tank-feed">${roomAction(state,feedButton)}</div></div></section>
     <div id="studio-below"></div>`;
 }
 

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindRoomGestures} from '../src/studio-world-gestures.js';
+import {PerspectiveCamera,Vector3} from 'three';
+import {firstPersonCamera} from '../src/studio-world-camera.js';
 
 function gestures(t){
   const host=Object.assign(new EventTarget(),{style:{},setPointerCapture(){},matches:()=>false,querySelector:()=>null});
@@ -35,4 +37,33 @@ test('a canceled or intercepted drag never produces a drop and two-finger rotati
   send('pointermove',69,42,2);send('pointerup',33,20);send('pointerup',69,42,2);
   assert.deepEqual(events.map(([name])=>name),['dragPlacement','cancelPlacement','dragPlacement','startMulti','twist']);
   assert.ok(events.at(-1)[1]<0);
+});
+
+test('analog walking survives a look gesture, respects the stand, and stops on release',t=>{
+  const previous=globalThis.window;
+  globalThis.window=new EventTarget();
+  const camera=firstPersonCamera({camera:new PerspectiveCamera(),canvas:new EventTarget(),invalidate(){}},
+    ()=>[{id:'stand_cube',position:{x:.5,z:.5},height:0,rotation:0}]);
+  t.after(()=>{camera.dispose();if(previous)globalThis.window=previous;else delete globalThis.window;});
+  camera.setPose({x:0,y:1.5,z:1,yaw:0,pitch:0});
+  camera.walkTo(new Vector3(1,0,1));
+  camera.setWalking(0,.5);
+  camera.stopDestination();
+  camera.look(0,12);
+  camera.step(.1);
+  assert.ok(Math.abs(camera.getPose().z-.956)<.00001);
+  camera.setWalking(0,1);
+  for(let i=0;i<30;i++)camera.step(.1);
+  const nearStand=camera.getPose().z;
+  assert.ok(nearStand>.28&&nearStand<.34);
+  camera.setWalking(0,0);
+  camera.step(.1);
+  assert.equal(camera.getPose().z,nearStand);
+  assert.equal(camera.getPose().x,0);
+  camera.setWalking(1,0);camera.step(.1);
+  assert.ok(camera.getPose().x>.08);
+  globalThis.window.dispatchEvent(new Event('blur'));
+  const stopped=camera.getPose();
+  camera.step(.1);
+  assert.deepEqual(camera.getPose(),stopped);
 });

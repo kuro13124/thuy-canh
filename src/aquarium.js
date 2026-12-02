@@ -7,15 +7,19 @@ import { mountFixture, fixtureMaterials, fixtureIllumination, powerFixture, acti
 import { tankEffects } from './aquatic-effects.js';
 import { createFilterFlow } from './water-flow.js';
 import { waterEquipment } from './water-visuals.js';
+import {aquariumGlass,waterBackground,waterVolume,waterSurfaceMaterial} from './tank-optics.js';
 import { socialProfile,shoalMotion,shoalHeight,foodFallRate } from './fish-care.js';
 import { bindFinRays, fishMaterial } from './fish-motion.js';
+import { submergedLeaf } from './submerged-surfaces.js';
 import { isLivebearer } from './breeding.js';
 import { femaleGeometry, husbandryDecor } from './aquarium-husbandry.js';
 import { gardenAnimals, gardenCorners } from './garden-visuals.js';
 import { standItem, fitTankStand, photoTankBox, photoFloorPoint, photoRimPoint, photoTrim } from './tank-stands.js';
 import { tankSetImage } from './stand-specs.js';
 import { studioRoomScene, photoRoom } from './studio-room-scene.js';
-import {hardscapeIds,makeRock,sandSpecimen,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
+import { finishStand,roomDaylight } from './studio-room-materials.js';
+import { ROOM_WIDTH,ROOM_DEPTH } from './studio-room-layout.js';
+import {hardscapeIds,makeRock,sandSpecimen,sandMaterial,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = THREE.MathUtils.clamp;
@@ -75,25 +79,8 @@ function prepareTemplate(scene,item,sex) {
       if(!obj.isMesh) return;
       const mats=[].concat(obj.material);
       for(const m of mats) {
-        if(item.kind==='stand')excludeFixtureLight(m);
-        if(item.kind==='tank'&&m.name==='Polished low iron glass'){
-          m.opacity=Math.min(m.opacity,.046);
-          m.onBeforeCompile=shader=>{
-            shader.uniforms.caseMin={value:box.min};
-            shader.uniforms.caseSize={value:size};
-            shader.vertexShader='varying vec3 glassLocal;uniform vec3 caseMin;uniform vec3 caseSize;\n'+shader.vertexShader
-              .replace('#include <begin_vertex>','#include <begin_vertex>\nglassLocal=((modelMatrix*vec4(position,1.)).xyz-caseMin)/caseSize;');
-            shader.fragmentShader='varying vec3 glassLocal;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',[
-              'float grazing=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),3.);',
-              'float strip=(glassLocal.x+.48*glassLocal.y-.51)/.19;',
-              'float pane=exp(-strip*strip)*smoothstep(.16,.95,glassLocal.y);',
-              'outgoingLight+=vec3(.25,.34,.32)*pane;',
-              'diffuseColor.a*=.58+grazing*1.55+pane*.80;',
-              '#include <opaque_fragment>',
-            ].join('\n'));
-          };
-          m.customProgramCacheKey=()=>'fresh-case-glass';
-        }
+        if(item.kind==='stand'){finishStand(m);excludeFixtureLight(m);}
+        if(item.kind==='tank')aquariumGlass(m);
         if(m.transmission>0) {
           m.transmission=0;m.opacity=clamp(m.opacity*.14,.065,.18);m.transparent=true;
         }
@@ -133,6 +120,7 @@ function lease(item,sex) {
 
 function plantMaterial(source,clock,box) {
   const m=source.clone();
+  const leaf=source.name.startsWith('Leaf |')&&!!source.map;
   m.userData.lowerLeaves={value:1};
   m.onBeforeCompile=s=>{
     s.uniforms.liveTime=clock;s.uniforms.plantFloor={value:box.min.y};
@@ -143,8 +131,9 @@ function plantMaterial(source,clock,box) {
     s.uniforms.lowerLeaves=m.userData.lowerLeaves;
     s.fragmentShader='varying float canopyHeight;uniform float lowerLeaves;\n'+s.fragmentShader.replace('#include <color_fragment>',
       '#include <color_fragment>\nfloat fade=(1.-smoothstep(.12,.64,canopyHeight))*(1.-lowerLeaves);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.17,.063),fade*.84);');
+    if(leaf)submergedLeaf(s);
   };
-  m.customProgramCacheKey=()=>'fresh-motion-plant';
+  m.customProgramCacheKey=()=>leaf?'fresh-motion-leaf':'fresh-motion-plant';
   return m;
 }
 
@@ -309,7 +298,8 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   controls.rotateSpeed=.57;controls.zoomSpeed=.86;controls.minPolarAngle=.045;controls.maxPolarAngle=Math.PI-.045;
   if(roomMode)controls.maxPolarAngle=Math.PI*.48;
   controls.autoRotate=viewer&&!reducedMotion();controls.autoRotateSpeed=.59;
-  const {env,sun}=lighting(scene,fishPortrait,viewer),shadow=contactShadow(scene);
+  const {env,sun}=roomMode?roomDaylight(scene,firstPerson?ROOM_WIDTH:3.35,firstPerson?ROOM_DEPTH:2.65):lighting(scene,fishPortrait,viewer);
+  const shadow=contactShadow(scene);
   let floor=null,lastShadow=-Infinity;
   function setSurface(bounds,grounded=false) {
     const size=bounds.getSize(vec()),centre=bounds.getCenter(vec()),span=Math.max(...size.toArray());
@@ -318,11 +308,11 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
       floor.visible=true;floor.position.set(centre.x,bounds.min.y-(grounded?.0001:span*.006),centre.z);floor.scale.setScalar(span*9);
     }
     if(!sun.target.parent)scene.add(sun.target);
-    sun.target.position.copy(centre);sun.position.copy(centre).addScaledVector(vec(-1.6,2.6,1.9),span);
+    sun.target.position.copy(centre);sun.position.copy(centre).addScaledVector(roomMode?vec(-.86,2.55,-2.65):vec(-1.6,2.6,1.9),span);
     sun.castShadow=true;sun.shadow.mapSize.set(768,768);
     const c=sun.shadow.camera;c.left=c.bottom=-span*.89;c.right=c.top=span*.89;c.near=span*.35;c.far=span*6.0;c.updateProjectionMatrix();
     sun.shadow.bias=-.00028;sun.shadow.normalBias=span*.00056;
-    sun.shadow.radius=3.2;sun.shadow.intensity=.46;
+    sun.shadow.radius=roomMode?2.7:3.2;sun.shadow.intensity=roomMode?.96:.46;
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   }
@@ -437,44 +427,6 @@ function seeded(seed){
   return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 }
 
-let sandPixels;
-function sandTexture() {
-  const n=384;
-  if(!sandPixels) {
-    const data=new Uint8Array(n*n*4),rand=seeded(6298);
-    const grid=Array.from({length:11*11},()=>rand());
-    function patch(x,y) {
-      const col=Math.floor(x),row=Math.floor(y),a=x-col,b=y-row;
-      const at=(cx,cy)=>grid[(cx%11)+(cy%11)*11];
-      return (at(col,row)*(1-a)+at(col+1,row)*a)*(1-b)+(at(col,row+1)*(1-a)+at(col+1,row+1)*a)*b;
-    }
-    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-      const i=(x+y*n)*4,c=(patch(x/n*11,y/n*11)-.5)*.22+(rand()-.5)*.24;
-      data[i]=177*(1+c);data[i+1]=162*(1+c);data[i+2]=126*(1+c);data[i+3]=255;
-    }
-    const tones=[[131,120,95],[194,185,154],[152,141,118],[207,194,153],[111,109,94],[177,158,126],[193,173,135],[160,151,126]];
-    // Irregular grains at three scales, with lit upper faces and shaded lower rims.
-    for(let grain=0;grain<32000;grain++) {
-      const x=rand()*n,y=rand()*n,r=.40+Math.pow(rand(),3.8)*3.65;
-      const ry=r*(.51+.42*rand()),theta=rand()*Math.PI,cs=Math.cos(theta),sn=Math.sin(theta);
-      const tone=tones[Math.floor(rand()*tones.length)],jitter=.9+.2*rand();
-      for(let py=Math.floor(y-r);py<=Math.ceil(y+r);py++)for(let px=Math.floor(x-r);px<=Math.ceil(x+r);px++){
-        const dx=px+.5-x,dy=py+.5-y,u=(dx*cs+dy*sn)/r,v=(dy*cs-dx*sn)/ry;
-        const d=u*u+v*v;if(d>1)continue;
-        const k=((px+n)%n+((py+n)%n)*n)*4;
-        const light=clamp(jitter+.17*Math.sqrt(1-d)-.14*dx/r-.18*dy/r,.58,1.29);
-        const opacity=Math.min(1,(1-d)*3.5);
-        for(let ch=0;ch<3;ch++)data[k+ch]=Math.min(255,data[k+ch]*(1-opacity)+tone[ch]*light*opacity);
-      }
-    }
-    sandPixels=data;
-  }
-  const tex=new THREE.DataTexture(sandPixels,n,n);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
-  return tex;
-}
-
 function bedHeight(t,x,z) {
   if(t.terrain)return sandField(t,t.terrain,x,z).y;
   const u=(x-t.min.x)/t.size.x,k=clamp((z-t.min.z)/t.size.z,0,1);
@@ -521,17 +473,17 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
   const group=new THREE.Group();
   const slick={value:0},scaleCover={value:0};
   const reflection={led:{value:vec()},ledTint:{value:new THREE.Color()},ledSpan:{value:0},ledRadius:{value:.01},ledPower:{value:0}};
-  const sand=new THREE.MeshStandardMaterial({map:sandTexture(),color:'#e8e2d1',roughness:.98,side:THREE.DoubleSide});
+  const sand=sandMaterial();
   sand.onBeforeCompile=shader=>{
     shader.uniforms.waterTime=clock;
-    shader.uniforms.algae=algae;
+    shader.uniforms.algae=algae;shader.uniforms.surfaceFlow=circulation;
     shader.vertexShader='varying vec3 sandPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsandPoint=position;');
-    shader.fragmentShader='varying vec3 sandPoint;uniform float waterTime;uniform float algae;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
+    shader.fragmentShader='varying vec3 sandPoint;uniform float waterTime;uniform float algae,surfaceFlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
       '#include <map_fragment>',
       'vec2 p=sandPoint.xz*88.;float a=sin(p.x*.51+sin(p.y*.64+waterTime*.34)*1.7);',
       'float b=sin(p.y*.83+p.x*.28+sin(p.x*.71-waterTime*.31)*1.45);',
       'float line=pow(max(0.,1.-abs(a+b)*.83),2.8);',
-      'diffuseColor.rgb*=.90+line*.092;',
+      'diffuseColor.rgb*=.96+line*(.012+.09*surfaceFlow);',
       'float patina=.49+.19*sin(p.x*.42+p.y*.63)+.13*cos(p.y*.97-p.x*.28)+.12*sin(p.x*1.51+p.y*1.33);',
       'float film=smoothstep(.64,.88,patina+algae*.33)*algae;',
       'diffuseColor.rgb*=mix(vec3(1.),vec3(.55,.72,.32),film*.84);',
@@ -581,32 +533,18 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
     };
     group.setLayout(t.terrain);
   }
-  const waterSide=new THREE.ShaderMaterial({transparent:true,side:THREE.BackSide,depthWrite:false,
-    uniforms:{depth:{value:t.surface-t.floor},bottom:{value:t.floor}},
-    vertexShader:'varying float level;uniform float depth;uniform float bottom;void main(){level=clamp((position.y-bottom)/depth,0.,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying float level;void main(){vec3 water=mix(vec3(.075,.29,.30),vec3(.23,.57,.55),level);gl_FragColor=vec4(water,.38-level*.13);}'}); 
-  waterSide.forceSinglePass=true;
-  const sides=new THREE.Mesh(walls(t,t.floor,t.surface),waterSide);sides.renderOrder=1;group.add(sides);
-  const water=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{waterTime:clock,circulation,slick,...reflection},
-    vertexShader:'uniform float waterTime,circulation;varying vec3 wPos;varying vec3 tankPos;void main(){vec3 p=position;p.y+=(.00010+.00045*circulation)*sin(p.x*55.+waterTime*1.3)*sin(p.z*47.-waterTime);tankPos=p;wPos=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wPos,1.);}',
-    fragmentShader:`uniform float waterTime,circulation,slick,ledSpan,ledRadius,ledPower;uniform vec3 led,ledTint;varying vec3 wPos;varying vec3 tankPos;
-      void main(){vec3 e=normalize(cameraPosition-wPos);vec2 p=wPos.xz*67.;
-        float a=sin(p.x*.42+p.y*.3+sin(p.y*.63+waterTime*.43)*1.5);
-        float b=sin(p.y*.71-p.x*.25+waterTime*.42+sin(p.x*.35)*1.2);
-        float amp=.18+.82*circulation;vec3 n=normalize(vec3(a*.066*amp,1.,b*.055*amp));
-        float f=pow(1.-abs(dot(n,e)),3.);float sparkle=smoothstep(1.28,1.83,a+b)*amp;
-        vec3 clear=mix(vec3(.24,.56,.52),vec3(.76,.87,.76),.16+.36*sparkle);
-        float swirl=sin(p.x*.26+sin(p.y*.39)+waterTime*.055)+.65*cos(p.y*.4-p.x*.16);
-        float filmMask=slick*smoothstep(.92-slick*1.6,1.2-slick*.5,swirl)*(.55+.45*f);
-        vec3 sheen=.61+.21*cos(vec3(.6,2.1,3.9)+swirl*2.7+f*3.);
-        vec3 nearest=led;nearest.x+=clamp(tankPos.x-led.x,-ledSpan,ledSpan);
-        vec3 toLed=nearest-tankPos;float radius=ledRadius+max(0.,toLed.y)*.3;
-        float local=1.-smoothstep(0.,radius*1.7,length(toLed.xz));
-        float glint=pow(max(dot(n,normalize(normalize(toLed)+e)),0.),18.)*local*ledPower;
-        gl_FragColor=vec4(mix(clear,sheen,filmMask)+ledTint*glint*.30,.085+.11*f+.043*sparkle+.48*filmMask+.14*glint);}`});
+  const outlet={value:vec()},level={value:t.surface};
+  const background=waterBackground(t);
+  const sides=new THREE.Mesh(walls(t,t.floor,t.surface),waterVolume(t,background));
+  sides.onBeforeRender=background.capture;
+  sides.material.addEventListener('dispose',background.dispose);
+  sides.renderOrder=1;group.add(sides);
+  const water=waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,t,background);
+  group.setOutlet=point=>{if(point)outlet.value.copy(point);};
   const surface=new THREE.Mesh(interiorSurface(t,t.surface),water);surface.renderOrder=2;group.add(surface);
+  surface.onBeforeRender=background.capture;
   const rim=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(perimeter(t,t.surface)),
-    new THREE.LineBasicMaterial({color:'#b7dccd',transparent:true,opacity:.25,depthWrite:false}));
+    new THREE.LineBasicMaterial({color:'#c4d1c7',transparent:true,opacity:.18,depthWrite:false}));
   rim.renderOrder=3;group.add(rim);
   const oldMark=new THREE.LineLoop(rim.geometry,new THREE.LineBasicMaterial({color:'#c3c3ac',transparent:true,opacity:.28,depthWrite:false}));
   oldMark.visible=false;oldMark.renderOrder=3;group.add(oldMark);
@@ -640,7 +578,7 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
   };
   group.setUpkeep=u=>{
     const fraction=clamp((u?.levelPercent??100)/100,.65,1);
-    t.surface=t.floor+(t.fullSurface-t.floor)*fraction;
+    t.surface=t.floor+(t.fullSurface-t.floor)*fraction;level.value=t.surface;
     surface.position.y=rim.position.y=t.surface-t.fullSurface;
     for(const obj of [sides,dust]){
       obj.scale.y=fraction;obj.position.y=t.floor*(1-fraction);
@@ -1382,6 +1320,7 @@ export function mountAquarium(container,options={}) {
     if(inside){
       flow?.step(paused?0:dt);
       circulation.value=flow?.strength.value??0;
+      water?.setOutlet(flow?.outlet);
       school.forEach((f,i)=>swim(f,i,inside,elapsed,age,flow,state.ecology,decor));
       if(chase&&!chase.step(elapsed)){chase.prey.dispose();chase=null;}
       residue?.step(elapsed,paused?0:dt,school);

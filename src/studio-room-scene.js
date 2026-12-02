@@ -1,76 +1,120 @@
-import {Box3,BoxGeometry,CylinderGeometry,Group,Mesh,MeshStandardMaterial,PlaneGeometry,Vector3} from 'three';
+import {Box3,BoxGeometry,Color,CylinderGeometry,DoubleSide,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,Object3D,PlaneGeometry,ShaderMaterial,Vector3} from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {excludeFixtureLight} from './fixture-visuals.js';
+import {roomFootprints} from './studio-room-layout.js';
+import {roomPhotos,roomTextures,roomWindow} from './studio-room-materials.js';
 
-// The water simulation uses aquarium-local coordinates. Move this room and its
-// overview target together to put the unmodified, animated aquarium on the floor.
+function roomFinish(parameters){
+  return excludeFixtureLight(new MeshStandardMaterial(parameters));
+}
+
+// Architecture is static. Batch all trim, wall planes and frame members sharing
+// a finish and shadow role so the window detailing costs no extra draw per rail.
+function batchSurfaces(group){
+  group.updateMatrixWorld(true);
+  const batches=new Map();
+  group.traverse(part=>{
+    if(!part.isMesh)return;
+    const key=part.material.uuid+part.castShadow+part.receiveShadow;
+    if(!batches.has(key))batches.set(key,{parts:[],material:part.material,casts:part.castShadow,receives:part.receiveShadow});
+    part.geometry.applyMatrix4(part.matrixWorld);
+    batches.get(key).parts.push(part.geometry);
+  });
+  group.clear();
+  for(const {parts,material,casts,receives} of batches.values()){
+    const geometry=parts.length===1?parts[0]:mergeGeometries(parts);
+    const mesh=new Mesh(geometry,material);mesh.castShadow=casts;mesh.receiveShadow=receives;group.add(mesh);
+    if(parts.length>1)for(const part of parts)part.dispose();
+  }
+}
+
+function furnitureShadows(group,width,depth){
+  const material=new ShaderMaterial({transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 st;varying float solid;
+      void main(){st=uv;solid=instanceColor.r;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 st;varying float solid;
+      void main(){
+        vec2 p=abs(st*2.-1.);
+        float footprint=(1.-smoothstep(.40,.98,p.x))*(1.-smoothstep(.34,.96,p.y));
+        vec2 foot=(p-vec2(.57,.50))*vec2(1.,.86);
+        float contact=exp(-dot(foot,foot)*140.);
+        gl_FragColor=vec4(.09,.065,.045,footprint*mix(.21,.44,solid)+contact*.25*(1.-solid));
+      }`});
+  const plane=new PlaneGeometry(1,1);plane.rotateX(-Math.PI/2);
+  const shadows=new InstancedMesh(plane,material,Object.keys(roomFootprints).length);
+  shadows.setColorAt(0,new Color(0));
+  shadows.count=0;shadows.frustumCulled=false;shadows.renderOrder=-3;group.add(shadows);
+  const pose=new Object3D(),value=new Color();
+  return fixtures=>{
+    let index=0;
+    for(const piece of fixtures.values()){
+      if(piece.standId)continue;
+      const size=roomFootprints[piece.id];
+      if(!size)continue;
+      const {x,z}=piece.position,yaw=piece.rotation||0,offset=size.offsetZ||0;
+      pose.position.set((x-.5)*width+Math.sin(yaw)*offset,.001,(z-.5)*depth+Math.cos(yaw)*offset);
+      pose.rotation.y=yaw;pose.scale.set(size.width*1.55,1,size.depth*1.75);pose.updateMatrix();
+      shadows.setMatrixAt(index,pose.matrix);
+      shadows.setColorAt(index,value.setScalar(piece.id.startsWith('tank')?1:0));index++;
+    }
+    shadows.count=index;
+    if(index){shadows.instanceMatrix.needsUpdate=true;shadows.instanceColor.needsUpdate=true;}
+  };
+}
+
 export function studioRoomScene({width=3.35,depth=2.65}={}){
   const group=new Group();group.name='Phòng đặt hồ';
-  const height=2.8;
-  const oak=new MeshStandardMaterial({color:0xb99e84,emissive:0x524237,emissiveIntensity:.16,roughness:.82});
-  oak.onBeforeCompile=s=>{
-    s.uniforms.roomWindowX={value:-width*.19};s.uniforms.roomWindowZ={value:depth*.20};
-    s.vertexShader='varying vec2 boardXY;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nboardXY=position.xy;');
-    s.fragmentShader='uniform float roomWindowX;uniform float roomWindowZ;varying vec2 boardXY;\nfloat boardHash(vec2 xy){return fract(sin(dot(xy,vec2(91.37,15.91)))*4158.583);}\n'+
-      s.fragmentShader.replace('#include <color_fragment>',[
-        '#include <color_fragment>',
-        'vec2 p=boardXY+vec2(3.11,2.73);',
-        'float row=floor(p.y/.165);float lx=p.x/1.04+boardHash(vec2(row,4.2));',
-        'vec2 board=vec2(floor(lx),row);float variant=boardHash(board);',
-        'float ry=fract(p.y/.165);float u=fract(lx);',
-        'float joint=min(min(ry,1.-ry)*.165,min(u,1.-u)*1.04);',
-        'float groove=smoothstep(0.,max(.0018,fwidth(joint)),joint);',
-        'float phase=ry*38.+sin(u*7.+variant*31.)*.9+sin(u*18.+row)*.28;',
-        'float grain=sin(phase)*.028+sin(phase*3.23+variant)*.012;',
-        'float fine=boardHash(floor(p*1100.))*.018;',
-        'diffuseColor.rgb*=mix(.73, .89+.14*variant+grain+fine, groove);',
-        // The footprint of daylight from the rear window stays fixed as the player walks.
-        'vec2 pane=vec2(boardXY.x-roomWindowX-.34*(roomWindowZ-boardXY.y),boardXY.y-roomWindowZ);',
-        'float light=(1.-smoothstep(.70,.88,abs(pane.x)))*(1.-smoothstep(.43,.62,abs(pane.y)));',
-        'float crossbar=smoothstep(.008,.052,abs(pane.x))*smoothstep(.008,.054,abs(pane.y-.15));',
-        'diffuseColor.rgb*=1.+light*(.13+.52*crossbar)*vec3(1.,.90,.70);',
-      ].join('\n'));
-  };
-  oak.customProgramCacheKey=()=>'studio-oak-plank';
-  excludeFixtureLight(oak);
-  const ground=new Mesh(new PlaneGeometry(width*3,depth*3),oak);
+  const height=2.8,images=roomTextures();
+  const oak=roomFinish({map:images.floor,roughness:.90,roughnessMap:images.finish,bumpMap:images.finish,bumpScale:.0012});
+  const groundMesh=new PlaneGeometry(width*3,depth*3),floorUV=groundMesh.attributes.uv;
+  for(let i=0;i<floorUV.count;i++)floorUV.setXY(i,floorUV.getX(i)*width*3/1.70,floorUV.getY(i)*depth*3/1.70);
+  const ground=new Mesh(groundMesh,oak);
   ground.rotation.x=-Math.PI*.5;ground.receiveShadow=true;group.add(ground);
-  const plaster=new MeshStandardMaterial({color:0xe8e5da,emissive:0x807e71,emissiveIntensity:.28,roughness:.98});
-  plaster.onBeforeCompile=s=>{
-    s.vertexShader='varying vec2 wallXY;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallXY=position.xy;');
-    s.fragmentShader='varying vec2 wallXY;\n'+s.fragmentShader.replace('#include <color_fragment>',[
+  const plaster=new MeshStandardMaterial({map:images.plaster,color:0xf4eee3,roughness:.96,shadowSide:DoubleSide});
+  plaster.onBeforeCompile=shader=>{
+    shader.uniforms.roomWidth={value:width};shader.uniforms.roomDepth={value:depth};
+    shader.vertexShader='varying vec3 wallPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallPosition=position;');
+    shader.fragmentShader='varying vec3 wallPosition;uniform float roomWidth;uniform float roomDepth;\n'+shader.fragmentShader.replace('#include <color_fragment>',[
       '#include <color_fragment>',
-      'float wallY=wallXY.y+1.4;float edge=1.-exp(-15.*max(0.,wallY));',
-      'float plasterTone=.90+.10*edge+.016*sin(wallXY.x*2.4+wallY*1.8);',
-      'diffuseColor.rgb*=plasterTone;'
+      'float a=roomWidth*.5-abs(wallPosition.x), b=roomDepth*.5-abs(wallPosition.z);',
+      'float corner=max(a,b);',
+      'float floorBounce=exp(-max(wallPosition.y,0.)*3.5);',
+      'float insideCorner=exp(-max(corner,0.)*5.5);',
+      'diffuseColor.rgb*=vec3(1.)-vec3(.13,.16,.20)*floorBounce-vec3(.13)*insideCorner;',
     ].join('\n'));
   };
-  plaster.customProgramCacheKey=()=>'studio-plaster';excludeFixtureLight(plaster);
-  const trim=new MeshStandardMaterial({color:0xbcb8a9,roughness:.78});
-  const cap=new MeshStandardMaterial({color:0xe5e0ce,roughness:.70});
-  excludeFixtureLight(trim);excludeFixtureLight(cap);
-  function wall(span,x,z,angle){
+  plaster.customProgramCacheKey=()=>'daylit-room-plaster';excludeFixtureLight(plaster);
+  const trim=roomFinish({color:0xd0c7b8,roughness:.69});
+  const enamel=roomFinish({color:0xe9e3d9,roughness:.52});
+  // This is one continuous wall with a true opening. Direct daylight and the
+  // shadow of the window bars can now travel through it and onto nearby tanks.
+  const win=roomWindow(width),below=win.y-win.height/2,above=win.y+win.height/2;
+  function wall(span,x,z,angle,windowed=false){
     const wallGroup=new Group();wallGroup.position.set(x,0,z);wallGroup.rotation.y=angle;
-    // Front-facing interior planes allow the orbit camera to see through
-    // the near wall, while the opposite wall stays behind the aquarium.
-    function plane(h,y,inset,material){
-      const panel=new Mesh(new PlaneGeometry(span,h),material);
-      panel.position.set(0,y,inset);panel.receiveShadow=true;wallGroup.add(panel);
+    function panel(x0,x1,y0,y1,inset,material,casts){
+      const geo=new PlaneGeometry(x1-x0,y1-y0),uv=geo.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setXY(i,(x0+uv.getX(i)*(x1-x0))/2,(y0+uv.getY(i)*(y1-y0))/2);
+      const wall=new Mesh(geo,material);
+      wall.position.set((x0+x1)/2,(y0+y1)/2,inset);
+      wall.castShadow=casts;wall.receiveShadow=true;wallGroup.add(wall);
     }
-    plane(height,height/2,0,plaster);plane(.071,.0355,.006,trim);plane(.008,.075,.009,cap);
+    if(windowed){
+      const left=win.x-win.width/2,right=win.x+win.width/2;
+      panel(-span/2,left,0,height,0,plaster,true);panel(right,span/2,0,height,0,plaster,true);
+      panel(left,right,0,below,0,plaster,true);panel(left,right,above,height,0,plaster,true);
+    }else panel(-span/2,span/2,0,height,0,plaster,true);
+    panel(-span/2,span/2,0,.071,.006,trim,false);
+    panel(-span/2,span/2,.071,.078,.009,enamel,false);
     group.add(wallGroup);return wallGroup;
   }
-  const back=wall(width,0,-depth/2,0),front=wall(width,0,depth/2,Math.PI);
+  const back=wall(width,0,-depth/2,0,true),front=wall(width,0,depth/2,Math.PI);
   wall(depth,-width/2,0,Math.PI/2);wall(depth,width/2,0,-Math.PI/2);
-  // Fixed architectural elements give the player human-scale reference points.
-  function finish(color,roughness,metalness=0){
-    const material=new MeshStandardMaterial({color,roughness,metalness});
-    excludeFixtureLight(material);return material;
-  }
-  function joinery(parent,size,point,material){
+  function joinery(parent,size,point,material,casts=false){
     const part=new Mesh(new BoxGeometry(...size),material);
-    part.position.set(...point);parent.add(part);return part;
+    part.position.set(...point);part.castShadow=casts;part.receiveShadow=true;parent.add(part);return part;
   }
-  const timber=finish(0x9d7755,.62),enamel=finish(0xe5e2d5,.68),bronze=finish(0x654f3c,.35,.55);
+  const timber=roomFinish({color:0xd9c9b4,map:images.wood,roughness:.58}),bronze=roomFinish({color:0x89745c,roughness:.36,metalness:.60});
+  images.wood.rotation=Math.PI/2;images.wood.repeat.set(1.6,3.5);
   const doorX=-width*.21;
   joinery(front,[.90,2.085,.025],[doorX,1.043,.022],bronze);
   joinery(front,[.862,2.047,.032],[doorX,1.035,.047],timber);
@@ -83,34 +127,37 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
   joinery(front,[.114,.017,.022],[handleX+.047,1.033,.110],bronze);
   for(const h of [.24,1.71])joinery(front,[.015,.065,.011],[doorX+.427,h,.071],bronze);
   joinery(front,[.081,.116,.014],[doorX-.68,1.14,.019],enamel);
-  joinery(front,[.041,.055,.008],[doorX-.68,1.145,.032],cap);
+  joinery(front,[.041,.055,.008],[doorX-.68,1.145,.032],trim);
 
-  const glazing=new MeshStandardMaterial({color:0xdae8dd,emissive:0xd8e7d6,emissiveIntensity:.47,roughness:.5});
+  // Sample distant scenery by sightline, so it shifts behind the jamb as the
+  // observer walks past a window. The panorama carries its own daylight.
+  const glazing=new MeshBasicMaterial({map:images.outdoors,toneMapped:false});
   glazing.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec2 glazingUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nglazingUV=uv;');
-    shader.fragmentShader='varying vec2 glazingUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',[
-      '#include <color_fragment>','float y=glazingUV.y;float x=glazingUV.x;',
-      'float ridge=.24+.025*sin(x*7.)+.017*sin(x*21.+.7);',
-      'vec3 sky=mix(vec3(.94,.98,.90),vec3(.62,.82,.89),smoothstep(.22,1.,y));',
-      'diffuseColor.rgb*=mix(vec3(.47,.60,.46)+.04*sin(x*11.),sky,smoothstep(ridge-.045,ridge+.045,y));'
+    shader.vertexShader='varying vec3 windowSight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwindowSight=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader='varying vec3 windowSight;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
+      'vec3 ray=normalize(windowSight-cameraPosition);',
+      // The photo covers a little more than the visible rear hemisphere.
+      'vec2 skyUV=equirectUv(ray);skyUV.x=(skyUV.x+.01)/.52;',
+      'diffuseColor*=texture2D(map,skyUV);'
     ].join('\n'));
   };
-  glazing.customProgramCacheKey=()=>'studio-window-sky';
-  excludeFixtureLight(glazing);
-  const wx=-width*.19,wy=1.62,ww=Math.min(1.62,width*.41),wh=.93;
-  const pane=new Mesh(new PlaneGeometry(ww,wh),glazing);
-  pane.position.set(wx,wy,.014);back.add(pane);
+  glazing.customProgramCacheKey=()=>'garden-through-room-window';
+  const wx=win.x,wy=win.y,ww=win.width,wh=win.height;
+  const pane=new Mesh(new PlaneGeometry(ww+.02,wh+.02),glazing);
+  pane.position.set(wx,wy,-.082);back.add(pane);
   for(const side of [-1,1]){
-    joinery(back,[.045,wh+.077,.073],[wx+side*(ww+.034)/2,wy,.040],enamel);
-    joinery(back,[ww+.077,.040,.073],[wx,wy+side*(wh+.032)/2,.040],enamel);
+    joinery(back,[.052,wh+.081,.126],[wx+side*(ww+.014)/2,wy,-.020],enamel,true);
+    joinery(back,[ww+.085,.046,.126],[wx,wy+side*(wh+.014)/2,-.020],enamel,true);
   }
-  joinery(back,[.023,wh,.046],[wx,wy,.043],enamel);
-  joinery(back,[ww,.017,.04],[wx,wy+.17,.045],enamel);
-  joinery(back,[ww+.145,.035,.148],[wx,wy-wh/2-.045,.078],timber);
-  const ceiling=new Mesh(new PlaneGeometry(width,depth),enamel);
-  ceiling.rotation.x=Math.PI/2;ceiling.position.y=height;group.add(ceiling);
+  joinery(back,[.029,wh,.054],[wx,wy,-.035],enamel,true);
+  joinery(back,[ww,.024,.051],[wx,wy+.17,-.035],enamel,true);
+  joinery(back,[ww+.145,.035,.178],[wx,wy-wh/2-.033,.048],timber,true);
+  const ceiling=new Mesh(new PlaneGeometry(width,depth),roomFinish({color:0xf0ebe4,roughness:.94,shadowSide:DoubleSide}));
+  ceiling.rotation.x=Math.PI/2;ceiling.position.y=height;ceiling.castShadow=true;group.add(ceiling);
+  batchSurfaces(group);
+  const updateFurnitureShadows=furnitureShadows(group,width,depth);
   const overview=new Box3(new Vector3(-.53,-.10,-.19),new Vector3(.53,1.07,.19));
-  return {group,setPosition(point,floor){
+  return {group,updateFurnitureShadows,setPosition(point,floor){
     const x=Number.isFinite(point?.x)?point.x:.5,z=Number.isFinite(point?.z)?point.z:.5;
     group.position.set((.5-x)*.61,floor-.0001,(.5-z)*.55);
     group.updateMatrixWorld(true);
@@ -120,9 +167,12 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
 
 export function photoRoom(host){
   const wall=document.createElement('div');
-  wall.style.cssText='position:absolute;inset:0;overflow:hidden;background:linear-gradient(110deg,#aca99e,#deddd1 56%,#cecdc1);pointer-events:none;';
+  wall.style.cssText='position:absolute;inset:0;overflow:hidden;pointer-events:none;';
+  wall.style.backgroundImage=`linear-gradient(110deg,#65594e55,#ffefd533 58%,#91867338),url("${roomPhotos.plaster}")`;
+  wall.style.backgroundSize='auto, 360px 360px';
   const boards=document.createElement('div');
-  boards.style.cssText='position:absolute;left:-40%;width:180%;top:56%;height:100%;transform-origin:50% 0;transform:perspective(380px) rotateX(52deg);background-color:#a98866;background-image:repeating-linear-gradient(0deg,#685948 0px,#ceb99a 1px,transparent 2px,transparent 24px),repeating-linear-gradient(90deg,transparent 0,transparent 128px,#806d56 129px,transparent 131px),repeating-linear-gradient(2deg,#c1a58545 0px,#ac90742a 2px,transparent 5px,transparent 10px);';
+  boards.style.cssText='position:absolute;left:-40%;width:180%;top:56%;height:100%;transform-origin:50% 0;transform:perspective(380px) rotateX(52deg);background-size:auto,310px 310px;';
+  boards.style.backgroundImage=`linear-gradient(#68544030,transparent 65%),url("${roomPhotos.floor}")`;
   const skirting=document.createElement('div');
   skirting.style.cssText='position:absolute;top:54%;height:2%;left:0;right:0;background:linear-gradient(#e4dfd2 0%,#c6c3b6 27%,#aaa89d);';
   wall.append(boards,skirting);host.prepend(wall);

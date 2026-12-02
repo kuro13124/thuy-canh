@@ -6,11 +6,23 @@ Tám ảnh tham chiếu bổ sung được tạo bằng ImageGen tích hợp v�
 
 Ba kệ trong `build_stands.py` sử dụng họa tiết gỗ tạo bằng thuật toán. Điểm `TankSeat` xác định mặt kê đáy hồ. Điểm `ServiceShelf` xác định mặt kê thiết bị. Ảnh trong `public/fresh/sets/` chụp mô hình hồ kính và kệ đã lắp vừa nhau.
 
+Trong phòng Thủy Cảnh, sàn dùng ảnh quét của một ô ván gỗ rộng 1,70 m. Màu, độ gồ của thớ và độ nhám được lấy từ cùng vị trí trên mặt sàn. Bề mặt tường dùng ảnh quét vữa sơn. Các ảnh trong `src/assets/room/` được chuyển sang WebP để đóng gói cùng game. [Wood Floor của Dimitrios Savva](https://polyhaven.com/a/wood_floor) · [Painted Plaster Wall của Amal Kumar](https://polyhaven.com/a/painted_plaster_wall) · [Giấy phép CC0](https://polyhaven.com/license).
+
+Khi xem kệ trong game, hướng thớ gỗ bám theo từng thanh, mặt kệ và ngăn kéo. Ba lớp phủ sử dụng ảnh gỗ thật do Jenelle van Heerden thực hiện. [White Oak Veneer](https://polyhaven.com/a/white_oak_veneer) · [Natural Walnut Veneer](https://polyhaven.com/a/natural_walnut_veneer) · [Teak Veneer](https://polyhaven.com/a/teak_veneer).
+
+Cảnh vườn sau cửa sổ được cắt từ ảnh toàn cảnh HDR do Dimitrios Savva chụp và Jarod Guest xử lý. Game chọn phần ảnh nhìn thấy dựa trên vị trí mắt của người chơi. [Suburban Garden](https://polyhaven.com/a/suburban_garden).
+
 Ba mẫu đèn được dựng bằng `art/fresh/build_lamps.py`. Mỗi mẫu có vật liệu riêng cho mặt phát sáng để hiển thị trạng thái công tắc và mức sáng ngay trên đèn.
 
 Ở cá đuôi kiếm đỏ, phần kiếm là các tia dưới của vây đuôi cá trống kéo dài ra. Khi dựng hai giới tính, nhóm vây đuôi này được điều chỉnh riêng để giữ đúng dáng cá mái. [Mô tả hình thái và ảnh hai giới của Museums Victoria](https://fishesofaustralia.net.au/home/species/3638).
 
 Để chỉnh góc chính diện của cá vàng, nhóm tham khảo hình dáng miệng khi cá đớp mồi. Nghiên cứu về động tác hút mồi ghi nhận miệng cá khi mở có tiết diện gần tròn hoặc hơi bầu dục. [Staab và cộng sự, Journal of Experimental Biology](https://fishlab.ucdavis.edu/wp-content/uploads/sites/397/2011/01/Staab2012.pdf).
+
+### Đá và nền cát trong hồ
+
+Đá cuội và cụm đá phiến sử dụng lưới, ảnh màu và bản đồ pháp tuyến từ hai bản quét đá. Bản dành cho điện thoại dùng 760 tam giác cho viên cuội và 454 tam giác cho mỗi phiến. Hình dáng, hướng thớ, màu khoáng và độ nhám được chỉnh cho tỉ lệ hồ. [Rock 07](https://polyhaven.com/a/rock_07) · [Rock 09](https://polyhaven.com/a/rock_09) · [Giấy phép CC0 của Poly Haven](https://polyhaven.com/license).
+
+Bề mặt nền cát sử dụng ảnh màu và bản đồ pháp tuyến từ bản quét cát ven biển. [Coast Sand 02](https://polyhaven.com/a/coast_sand_02) · [CC0](https://polyhaven.com/license).
 
 ## Tài nguyên các phiên bản cũ
 

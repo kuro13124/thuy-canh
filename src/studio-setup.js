@@ -144,7 +144,7 @@ function actionLabel(item,moving){
 }
 
 export function createSetupController({game,getState,modal,dialog,showToast,riskBox,sexSelect,onDone,getRoomPose,setRoomPose,getRoomWorld}){
-  let session=null,world=null,worldState=null,unbindGestures=null,worldTicket=0;
+  let session=null,world=null,worldState=null,unbindGestures=null,panelSize=null,worldTicket=0;
   let frame=null,pendingPoint=null;
   const keys=new Set();
   const find=selector=>dialog.querySelector(selector);
@@ -184,6 +184,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     ++worldTicket;
     const pose=remember&&world&&(session?.entered||isFurniture(session?.item))&&session.ready?world.getPose():null;
     unbindGestures?.();unbindGestures=null;
+    panelSize?.disconnect();panelSize=null;
     if(frame!==null)cancelAnimationFrame(frame);
     frame=null;pendingPoint=null;
     world?.setWalking(0,0);world?.dispose();world=null;worldState=null;keys.clear();
@@ -314,6 +315,15 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         editing:{itemId:item.id,tankId:target,key,moving},onError,
         onReady:()=>queueMicrotask(()=>{if(valid()){session.ready=true;find('.placement-status').hidden=true;refreshValidation();}})};
       world=getRoomWorld?.()?.borrowEditor?.(container,worldOptions)??mountStudioRoom(container,worldOptions);
+      const view=session.ui.view,panel=view.querySelector('.room-edit-controls');
+      if(panel){
+        // The panel grows for tank supports, validation messages and large fonts.
+        // Reserve its actual height below the stick on narrow portrait screens.
+        panelSize=new ResizeObserver(()=>{
+          view.style.setProperty('--edit-panel-height',panel.offsetHeight+'px');
+        });
+        panelSize.observe(panel);
+      }
       let firstPoint=null,dragged=false;
       function undoDrag(){
         pendingPoint=null;

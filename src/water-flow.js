@@ -213,14 +213,14 @@ function surfaceWake(p,uniforms,projection) {
   const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
     uniforms:{...uniforms,source:{value:p.outlet},heading:{value:p.dir},across:{value:side},area:{value:new THREE.Vector2(width,reach)},
       level:{value:p.surface+.00085*p.scale},fallArc:{value:projection},limits:{value:bounds},bow:{value:t?.bow??0},
-      breadth:{value:p.air?p.width*.43:0},splash:{value:p.air?1:0}},
+      breadth:{value:p.air?p.width*.43:0},splash:{value:p.air?1:0},rippleAlpha:{value:t ? .25 : 1}},
     vertexShader:`varying vec2 offset;varying vec2 tankXZ;uniform vec3 source,heading,across;
       uniform vec2 area;uniform float level,fallArc,strength;
       void main(){offset=vec2((uv.x-.5)*2.*area.x,(uv.y-.27)*1.65*area.y);
         vec3 q=source+heading*(offset.y+fallArc*(.3+.7*strength))+across*offset.x;
         q.y=level;tankXZ=q.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}`,
     fragmentShader:`varying vec2 offset;varying vec2 tankXZ;uniform vec4 limits;uniform vec2 area;
-      uniform float phase,strength,bow,breadth,splash;
+      uniform float phase,strength,bow,breadth,splash,rippleAlpha;
       void main(){
         float xNorm=(tankXZ.x-limits.x)/(limits.y-limits.x)*2.-1.;
         if(tankXZ.x<limits.x||tankXZ.x>limits.y||tankXZ.y<limits.z||tankXZ.y>limits.w+bow*(1.-xNorm*xNorm))discard;
@@ -234,7 +234,8 @@ function surfaceWake(p,uniforms,projection) {
         float gleam=pow(max(0.,wave),5.);
         float shadow=pow(max(0.,-wave),3.);
         float foam=exp(-abs(offset.y)/(.023*area.y))*splash*(1.-smoothstep(breadth,breadth+.09*area.y,abs(offset.x)));
-        float alpha=(gleam*.39+shadow*.14+foam*.48)*edge*strength;
+        float breakup=.63+.37*sin(offset.x/area.y*19.+warp)*cos(offset.y/area.y*14.-phase);
+        float alpha=((gleam*.29+shadow*.10)*breakup*rippleAlpha+foam*.34)*edge*strength;
         vec3 c=mix(vec3(.16,.46,.46),vec3(.81,.95,.90),max(gleam,foam));
         gl_FragColor=vec4(c,alpha);
         #include <colorspace_fragment>

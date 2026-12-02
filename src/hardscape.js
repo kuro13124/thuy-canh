@@ -1,60 +1,72 @@
 import * as THREE from 'three';
+import riverMesh from './assets/stone/river.json' with {type:'json'};
+import slateMesh from './assets/stone/slate.json' with {type:'json'};
+import sandColor from './assets/stone/sand-color.webp';
+import sandNormal from './assets/stone/sand-normal.webp';
+import riverColor from './assets/stone/river-color.webp';
+import riverNormal from './assets/stone/river-normal.webp';
+import slateColor from './assets/stone/slate-color.webp';
+import slateNormal from './assets/stone/slate-normal.webp';
 
 export const hardscapeIds=new Set(['rock_river','rock_slate','sand_pale','sand_dark']);
 const clamp=THREE.MathUtils.clamp;
 const hash=s=>Array.from(String(s)).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))|0,37)>>>0;
 
-function stoneMaterial(slate){
-  const m=new THREE.MeshStandardMaterial({color:slate?0x46515a:0x8c857a,roughness:slate?.80:.63,flatShading:slate});
-  m.onBeforeCompile=s=>{
-    s.vertexShader='varying vec3 stoneLocal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstoneLocal=position;');
-    s.fragmentShader='varying vec3 stoneLocal;\n'+s.fragmentShader.replace('#include <color_fragment>',[
-      '#include <color_fragment>',
-      'vec3 p=stoneLocal;float fleck=fract(sin(dot(floor(p*106.),vec3(27.13,81.59,47.49)))*1627.73);',
-      'float strata=sin(p.y*74.+sin(p.x*8.+p.z)*.7);',
-      slate?'diffuseColor.rgb*=.80+.12*strata+.18*fleck;':'float vein=exp(-pow((p.y+.32*p.x+.16*sin(p.z*7.+p.x*2.)-.38)*26.,2.)); diffuseColor.rgb*=.81+.21*fleck+.09*sin(p.x*7.+p.y*5.); diffuseColor.rgb+=vec3(.065,.059,.047)*(smoothstep(.94,.99,fleck)+vein);'
-    ].join('\n'));
-  };m.customProgramCacheKey=()=>slate?'slate-strata':'river-granite';
-  return m;
-}
-
-function slabGeometry(phase){
-  const p=[],idx=[],n=12;
-  for(let j=0;j<4;j++)for(let i=0;i<n;i++){
-    const a=2*Math.PI*i/n,outline=.86+.15*Math.sin(a*3+phase)+.11*Math.cos(a*5+.37*phase);
-    const bevel=j===0||j===3?.89:1;
-    p.push(bevel*outline*Math.cos(a),[0,.12,.85,1][j]+.046*Math.sin(a*3+phase)*(j/3),bevel*outline*Math.sin(a));
+// Photogrammetry UVs, normals and geometry are shipped together so a preview
+// can be picked and moved immediately, even on the first frame after opening.
+const scans={
+  rock_river:{data:riverMesh,color:riverColor,normal:riverNormal},
+  rock_slate:{data:slateMesh,color:slateColor,normal:slateNormal}
+};
+const images=new Map();
+function scanTexture(url,srgb){
+  let image=images.get(url);
+  if(!image){
+    const source=new THREE.Source(null);
+    const ready=new THREE.ImageLoader().loadAsync(url).then(pixels=>{source.data=pixels;});
+    image={source,ready};images.set(url,image);
   }
-  for(let j=0;j<3;j++)for(let i=0;i<n;i++){
-    const a=j*n+i,b=j*n+(i+1)%n;idx.push(a,a+n,b,b,a+n,b+n);
-  }
-  for(let i=1;i<n-1;i++)idx.push(0,i,i+1,3*n,3*n+i+1,3*n+i);
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();return g;
+  const texture=new THREE.Texture();
+  texture.source=image.source;texture.flipY=false;
+  if(srgb)texture.colorSpace=THREE.SRGBColorSpace;
+  if(image.source.data)texture.needsUpdate=true;
+  else image.ready.then(()=>{texture.needsUpdate=true;},()=>{images.delete(url);});
+  return texture;
 }
-
-// A unit-scale prop resting on its local y=0 plane. Only rocky surfaces are
-// opaque, so aquarium spotlights and directional shadows illuminate them.
+export function sandMaterial(){
+  const map=scanTexture(sandColor,true),normalMap=scanTexture(sandNormal,false);
+  for(const texture of [map,normalMap]){
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.anisotropy=2;
+  }
+  return new THREE.MeshStandardMaterial({map,normalMap,normalScale:new THREE.Vector2(.64,.64),
+    color:0xffffff,roughness:.96,side:THREE.DoubleSide});
+}
+function scanGeometry(scan){
+  if(!scan.attributes){
+    const unpack=(field,Type)=>new Type(Uint8Array.from(atob(scan.data[field]),c=>c.charCodeAt(0)).buffer);
+    scan.attributes={position:unpack('position',Float32Array),normal:unpack('normal',Int16Array),
+      uv:unpack('uv',Uint16Array),index:unpack('index',Uint16Array)};
+  }
+  const a=scan.attributes,g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(a.position,3));
+  g.setAttribute('normal',new THREE.BufferAttribute(a.normal,3,true));
+  g.setAttribute('uv',new THREE.BufferAttribute(a.uv,2,true));
+  g.setIndex(new THREE.BufferAttribute(a.index,1));
+  return g;
+}
 export function makeRock(id,key=id){
-  const group=new THREE.Group(),phase=(hash(key)%997)/89;
-  const slate=id==='rock_slate',material=stoneMaterial(slate);
+  const scan=scans[id],slate=id==='rock_slate',angle=(hash(key)%997)/89;
+  const group=new THREE.Group();
+  const material=new THREE.MeshStandardMaterial({map:scanTexture(scan.color,true),normalMap:scanTexture(scan.normal,false),
+    normalScale:new THREE.Vector2(.64,-.64),color:slate?0xc1d1db:0xf6f0e7,roughness:slate?.78:.68});
+  const geometry=scanGeometry(scan);
+  const base=new THREE.Mesh(geometry,material);group.add(base);
   if(slate){
-    for(let j=0;j<3;j++){
-      const rock=new THREE.Mesh(slabGeometry(phase+.58*j),material);
-      const r=.50-.068*j;rock.scale.set(r,.084-.008*j,r*.66);
-      rock.position.set(j===1?-.038:j*.019,j===0?0:j===1?.074:.140,-j*.015);
-      rock.rotation.set(.018*j,.30*j,-.021*j);group.add(rock);
-    }
-  }else{
-    const g=new THREE.IcosahedronGeometry(1,3),pos=g.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-      const bend=1+.052*Math.sin(x*3+y*1.9+phase)*Math.cos(z*4-y*2);
-      pos.setXYZ(i,(x*.51+y*.045)*bend,Math.max(0,(y*.31+.257)*bend),z*.38*bend);
-    }
-    // Duplicate triangle vertices carry radial normals on the water-polished stone.
-    const rock=new THREE.Mesh(g,material);group.add(rock);
+    const ledge=new THREE.Mesh(geometry,material);
+    ledge.scale.set(.79,.86,.80);ledge.position.set(.022,.070,-.011);
+    ledge.rotation.set(.055,-.21,.018);group.add(ledge);
   }
-  group.rotation.y=phase*.73;
+  group.rotation.y=angle*.73;
   group.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
   return group;
 }

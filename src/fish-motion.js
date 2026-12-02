@@ -1,4 +1,5 @@
 import { BufferAttribute, Vector4 } from 'three';
+import { fishSurface } from './submerged-surfaces.js';
 
 // Head facing +X, one body length from nose to tail. Each profile specifies
 // the first mobile vertebra, tail excursion, beat frequency and wave number.
@@ -38,6 +39,8 @@ export function bindFinRays(geometry) {
 export function fishMaterial(source, id, clock, female) {
   const material = source.clone();
   const membrane = source.name.includes('RayMembrane');
+  const part = !source.map ? 'bone' : membrane ? 'fin' : source.name.includes('TranslucentTissue') ? 'clear' : 'skin';
+  if(part === 'skin' && material.normalMap) material.normalScale.multiplyScalar(1.35);
   const femaleGuppy = female && id === 'guppy' && !!source.map;
   material.onBeforeCompile = shader => {
     shader.uniforms.liveTime = clock;
@@ -63,6 +66,14 @@ export function fishMaterial(source, id, clock, female) {
     `).replace('#include <begin_vertex>', `
       #include <begin_vertex>
       transformed.z += bend;
+      ${part === 'skin' && id !== 'glass_catfish' ? `
+        // A small opening of the gill cover alternates with the buccal pump.
+        // Follow the operculum in the body atlas and leave the eyes anchored.
+        float bodyIsland = 1. - step(.5, uv.y);
+        float cover = smoothstep(.62, .72, uv.x) * (1. - smoothstep(.73, .82, uv.x));
+        float breath = .5 + .5 * sin(liveTime * 4.1);
+        transformed.z += sign(position.z) * abs(normal.z) * cover * bodyIsland * .0034 * breath;
+      ` : ''}
       ${membrane ? `
         float sweep = sin(liveTime * stroke.z * .74 + .36 * sign(finStroke.x));
         transformed.z += finStroke.x * .028 * sweep;
@@ -77,7 +88,8 @@ export function fishMaterial(source, id, clock, female) {
         diffuseColor.rgb = mix(vec3(luma * .93, luma, luma * .71), diffuseColor.rgb, .19);
       }
     `);
+    fishSurface(shader, part);
   };
-  material.customProgramCacheKey = () => 'fish-swim-' + Number(membrane) + '-' + Number(femaleGuppy);
+  material.customProgramCacheKey = () => 'fish-swim-' + part + '-' + Number(femaleGuppy) + '-' + Number(id === 'glass_catfish');
   return material;
 }

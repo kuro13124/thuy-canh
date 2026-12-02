@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mountAquarium,createRoomStage,createStudioModel,releaseStudioResources} from './aquarium.js';
 import {bindRoomGestures} from './studio-world-gestures.js';
+import {mountRoomJoystick} from './room-joystick.js';
 import {sandField} from './hardscape.js';
 import {studioRoomScene} from './studio-room-scene.js';
 import {studioItem} from './studio-inventory.js';
@@ -65,6 +66,7 @@ export function mountStudioRoom(container,options){
   stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
   const marker=markerMesh();stage.scene.add(marker.group);
   navigation=firstPersonCamera(stage,()=>fixtures.values());
+  const joystick=mountRoomJoystick(host,navigation);
   const pointer=new THREE.Vector2(),raycaster=new THREE.Raycaster();
   function notifyReady(){
     if(ready||loadingPreview||failed||!active||[...objects.values()].some(entry=>!entry.loaded))return;
@@ -163,6 +165,7 @@ export function mountStudioRoom(container,options){
       const under=fixtures.get(piece.standId);
       if(under){piece.position=under.position;piece.rotation=under.rotation;piece.height=dimensions(under.id).height;}
     }
+    room.updateFurnitureShadows(fixtures);
     for(const entry of [...objects.values()]){
       if(!fixtures.has(entry.id)||entry.tank!==Boolean(state.tanks?.[entry.id]))retire(entry);
     }
@@ -265,7 +268,7 @@ export function mountStudioRoom(container,options){
     const metres=1.65/Math.max(200,Math.min(stage.canvas.clientHeight,stage.canvas.clientWidth));
     navigation.walk(dx*metres,-dy*metres);
   }
-  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,interrupt:navigation.stop,
+  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,interrupt:navigation.stopDestination,
     tap(cx,cy){if(!selectAt(cx,cy))walkToScreen(cx,cy);}});}
   let unbind=editing?null:homeGestures();
   stage.animate(dt=>{
@@ -311,8 +314,9 @@ export function mountStudioRoom(container,options){
     },pickPlacement,focusPreview,
     panWalk,walkToScreen,getPose:navigation.getPose,setPose:navigation.setPose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
     zoom:navigation.zoom,resetView(){if(editing)focusPreview();else navigation.reset();}};
-  function suspend(value){paused=!!value;navigation.stop();stage.setPaused(paused);}
+  function suspend(value){paused=!!value;joystick.reset();navigation.stop();stage.setPaused(paused);}
   return {...controls,
+    stopMovement(){joystick.reset();navigation.stop();},
     setState(next){homeState=next;if(!lease)controls.setState(next);},
     setPose(pose){if(lease)returnPose=pose;else navigation.setPose(pose);},
     borrowEditor(target,next){
@@ -338,7 +342,7 @@ export function mountStudioRoom(container,options){
     setPaused(value){homePaused=!!value;if(!lease)suspend(value);},
     dispose(){
       if(!active)return;
-      active=false;navigation.dispose();for(const entry of [...objects.values()])retire(entry);
+      active=false;joystick.dispose();navigation.dispose();for(const entry of [...objects.values()])retire(entry);
       unbind?.();
       stage.dispose();host.remove();
     }
