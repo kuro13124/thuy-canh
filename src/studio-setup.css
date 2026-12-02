@@ -124,8 +124,8 @@
 .studio .room-edit-actions .primary {flex:1;padding:6px 10px;background:linear-gradient(145deg,#d3f7fa,#a7dfe9);color:#123547;border:1px solid #ecffffa6;box-shadow:inset 0 1px #fff9}
 .studio .room-edit-cancel {flex:0 0 auto;padding:6px 17px;background:var(--stock-control);color:var(--stock-control-ink);border:1px solid var(--stock-line)}
 .studio .room-edit-actions .primary:disabled {opacity:.48}
-@media (any-pointer:coarse) and (orientation:portrait) {
-  .studio dialog.setup-workspace .room-joystick {left:max(14px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--edit-panel-height,195px) + 12px)}
+@media (orientation:portrait) {
+  .room-touch dialog.setup-workspace .room-joystick {left:max(14px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--edit-panel-height,195px) + 12px)}
 }
 @media (orientation:landscape) {
   .studio .room-edit-controls {

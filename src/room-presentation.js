@@ -1,7 +1,7 @@
 // A browser may grant fullscreen and orientation separately. Keep the 3D room
 // playable while those requests settle or if the browser only offers rotation
 // through the device's own settings.
-export function roomPresentation(doc,screen,media){
+export function roomPresentation(doc,screen,media,hasTouch=()=>media('(any-pointer: coarse)').matches){
   let active=false,session=0,ownsFullscreen=false,orientation=null;
   function releaseOrientation(){
     const held=orientation;orientation=null;
@@ -17,7 +17,7 @@ export function roomPresentation(doc,screen,media){
       }catch{}
     }
     if(!active){if(ownsFullscreen)exit();return;}
-    if(ticket!==session||!media('(any-pointer: coarse)').matches)return;
+    if(ticket!==session||!hasTouch())return;
     if(!doc.fullscreenElement&&!media('(display-mode: standalone)').matches)return;
     const available=screen?.orientation;
     if(typeof available?.lock!=='function')return;

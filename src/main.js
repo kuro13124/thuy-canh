@@ -885,13 +885,20 @@ function previewDeposit() {
   if(review&&check.value&&!matches)issue='Số vừa đếm chưa khớp tổng các khoản hôm nay. Hãy kiểm tra lại cả hai ô.';
   formError(issue);
 }
-const webRoom=roomPresentation(document,window.screen,window.matchMedia.bind(window));
+const coarsePointer=window.matchMedia('(any-pointer: coarse)');
+const roomHasTouch=()=>!!window.AquaSaveAndroid||navigator.maxTouchPoints>0||coarsePointer.matches;
+if(studio){
+  const updateTouchControls=()=>document.documentElement.classList.toggle('room-touch',roomHasTouch());
+  updateTouchControls();
+  coarsePointer.addEventListener?.('change',updateTouchControls);
+}
+const webRoom=roomPresentation(document,window.screen,window.matchMedia.bind(window),roomHasTouch);
 let presentingRoom=false;
 function syncRoomPresentation(){
   if(!studio)return;
   const native=window.AquaSaveAndroid;
   const editor=dialog.open&&dialog.classList.contains('setup-workspace');
-  const present=immersive||(editor&&(!!native||window.matchMedia('(any-pointer: coarse)').matches));
+  const present=immersive||(editor&&roomHasTouch());
   if(present===presentingRoom)return;
   presentingRoom=present;
   if(native?.setRoomImmersive)native.setRoomImmersive(present);

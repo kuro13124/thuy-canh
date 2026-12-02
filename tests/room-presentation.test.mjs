@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roomPresentation} from '../src/room-presentation.js';
 
-function browser({standalone=false,touch=true}={}){
+function browser({standalone=false,touch=true,hasTouch}={}){
   const calls=[];
   const doc={fullscreenEnabled:!standalone,fullscreenElement:null,
     documentElement:{async requestFullscreen(){calls.push('fullscreen');doc.fullscreenElement=this;}},
     async exitFullscreen(){calls.push('exit');doc.fullscreenElement=null;}};
   const orientation={async lock(mode){calls.push(mode);},unlock(){calls.push('unlock');}};
   const media=query=>({matches:query.includes('coarse')?touch:standalone});
-  return {doc,orientation,calls,room:roomPresentation(doc,{orientation},media)};
+  return {doc,orientation,calls,room:roomPresentation(doc,{orientation},media,hasTouch)};
 }
 
 test('mobile room releases its landscape lock and fullscreen on exit',async()=>{
@@ -32,6 +32,12 @@ test('closing a room before fullscreen resolves cannot leave the phone in game m
   const entering=room.enter();room.exit();finish();await entering;
   assert.equal(doc.fullscreenElement,null);
   assert.deepEqual(calls,['exit']);
+});
+
+test('touch hardware on a phone reporting a fine pointer can still enter landscape',async()=>{
+  const {room,calls}=browser({touch:false,hasTouch:()=>true});
+  await room.enter();room.exit();
+  assert.deepEqual(calls,['fullscreen','landscape','unlock','exit']);
 });
 
 test('an unsupported rotation lock leaves fullscreen playable and dismissible',async()=>{
