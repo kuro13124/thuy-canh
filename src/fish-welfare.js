@@ -3,7 +3,7 @@ import {itemsById} from './catalog.js';
 import {stockingPreview} from './ecology.js';
 import {fishLengthAt,removeLifeFish,transferFromQuarantine} from './fish-life.js';
 import {consumeFood} from './garden-life.js';
-import {lampEnabled,lightStartHour} from './lighting.js';
+import {lampLitAt} from './lighting.js';
 import {stockingIssue} from './tanks.js';
 
 const HOUR=3_600_000,DAY=24*HOUR;
@@ -46,8 +46,7 @@ export function feedingAccess(tank,time) {
       eaten[group]+=take;portion-=take;
     }
   }
-  const clock=((time/HOUR+7)%24+24)%24;
-  const day=lampEnabled(tank)&&clock>=lightStartHour&&clock<lightStartHour+tank.environment.husbandry.lightHours;
+  const day=lampLitAt(tank,time);
   const exposed=nocturnal>0&&day&&!tank.upkeep.cave&&!tank.plants.length;
   if(mode!=='sinking')distribute(total*(mode==='split'?.5:1),'surface','bottom');
   if(mode!=='floating')distribute(total*(mode==='split'?.5:1),'bottom','surface');

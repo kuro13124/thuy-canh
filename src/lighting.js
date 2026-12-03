@@ -63,9 +63,36 @@ export function setLampLevel(tank,level) {
 }
 
 export function setLampPower(tank,on) {
-  const setting=equipped(tank);
   if(typeof on!=='boolean')throw new Error('Trạng thái công tắc đèn không hợp lệ.');
-  setting.on=on;
+  // Pre-manual-control saves use true to arm the timer.
+  setLampMode(tank,on?'timer':'off');
+}
+
+export function setLampMode(tank,mode) {
+  const setting=equipped(tank);
+  if(!['on','off','timer'].includes(mode))throw new Error('Chế độ đèn không hợp lệ.');
+  setting.on=mode!=='off';
+  if(mode==='on')setting.manual=true;
+  else delete setting.manual;
+}
+
+function lampMode(tank) {
+  const kit=tank?.lighting;
+  if(!kit?.active)return kit?.builtIn===false?'off':'timer';
+  const setting=kit.owned[kit.active];
+  return setting.on?(setting.manual?'on':'timer'):'off';
+}
+
+// Integrators use a repeating day starting at 08:00. A manual lamp has
+// either 24 or 0 lit hours per day, including intervals spanning midnight.
+export function illuminatedHours(tank) {
+  const mode=lampMode(tank);
+  return mode==='timer'?(tank.environment?.husbandry?.lightHours??8):mode==='on'?24:0;
+}
+
+export function lampLitAt(tank,time) {
+  const sinceStart=((time/HOUR+7-lightStartHour)%24+24)%24;
+  return sinceStart<illuminatedHours(tank);
 }
 
 // Nominal delivered light normalized to the built-in lamp before glass or timer.
@@ -76,8 +103,7 @@ export function fixtureOutput(tank) {
 }
 
 export function lampEnabled(tank) {
-  const kit=tank?.lighting;
-  return kit?.active?kit.owned[kit.active].on:kit?.builtIn!==false;
+  return lampMode(tank)!=='off';
 }
 
 export function lampFactor(tank,time) {
@@ -92,9 +118,9 @@ export function lightingView(tank,time=tank?.environment?.cursor) {
   const localHour=((time/HOUR+7)%24+24)%24;
   const hours=tank.environment.husbandry.lightHours;
   const scheduledOn=localHour>=lightStartHour&&localHour<lightStartHour+hours;
-  const on=lampEnabled(tank),lit=on&&scheduledOn,output=fixtureOutput(tank);
+  const mode=lampMode(tank),on=mode!=='off',lit=lampLitAt(tank,time),output=fixtureOutput(tank);
   const dimmed=time<(tank.upkeep?.dimUntil??-Infinity);
-  return {active:kit.active,owned:Object.keys(kit.owned),level:setting?.level??100,on,scheduledOn,lit,
+  return {active:kit.active,owned:Object.keys(kit.owned),level:setting?.level??100,on,mode,scheduledOn,lit,
     ...(kit.builtIn===false?{builtIn:false}:{}),
     effectivePercent:lit?Math.round(lampFactor(tank,time)*coverTransmissionPercent(tank.upkeep?.coverScale)):0,
     output,tint:fixture?.tint??0xfff2d7,dimmed};

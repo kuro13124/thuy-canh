@@ -1,5 +1,5 @@
 import {itemsById} from './catalog.js';
-import {coverTransmissionPercent as transmission,lampEnabled,lampFactor,lightExposure,lightStartHour} from './lighting.js';
+import {coverTransmissionPercent as transmission,illuminatedHours,lampFactor,lightExposure,lightStartHour} from './lighting.js';
 import {setWaterSource,topOffMinerals} from './mineral-water.js';
 
 const HOUR=3_600_000;
@@ -101,8 +101,8 @@ export function lightTransmissionAt(tank,time) {
 // The lid slowly loses light as minerals accumulate. Integrate the timer
 // against that linear change, splitting only at the dimmer or dirt limit.
 export function plantLightDose(tank,from,to) {
-  if(to<=from||!lampEnabled(tank))return 0;
-  const hours=tank.environment.husbandry.lightHours;
+  const hours=illuminatedHours(tank);
+  if(to<=from||!hours)return 0;
   const u=tank.upkeep, endDim=u?.dimUntil??-Infinity;
   const cap=u?tank.environment.cursor+(100-u.coverScale)/coverRate(tank)*HOUR:Infinity;
   const edges=[from,...[endDim,cap].filter(t=>t>from&&t<to).sort((a,b)=>a-b),to];

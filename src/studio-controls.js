@@ -1,4 +1,33 @@
 import {icon} from './icons.js';
+import {ROOM_ZOOM_MIN,ROOM_ZOOM_MAX} from './room-zoom.js';
+
+const zoomNumber=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
+
+export function zoomControl(){
+  return `<details class="room-lens">
+    <summary aria-label="Chỉnh mức zoom" title="Chỉnh mức zoom">${icon('Search',16)}<span data-zoom-value>1×</span></summary>
+    <div class="room-lens-panel">
+      <div class="room-lens-heading"><b>Góc nhìn</b><button type="button" data-act="studio-zoom-reset" title="Về mức zoom 1×">Về 1×</button></div>
+      <input type="range" data-room-zoom min="${ROOM_ZOOM_MIN}" max="${ROOM_ZOOM_MAX}" step=".01" value="1" aria-label="Mức zoom của phòng">
+      <button type="button" data-act="studio-zoom-lock" aria-pressed="false">${icon('LockKeyhole',16)}<span>Khóa làm mặc định</span></button>
+    </div></details>`;
+}
+
+export function showRoomZoom(preference,root=document){
+  const label=zoomNumber.format(preference.value)+'×';
+  for(const control of root.querySelectorAll('.room-lens')){
+    const value=control.querySelector('[data-zoom-value]');
+    if(value.textContent!==label)value.textContent=label;
+    const slider=control.querySelector('[data-room-zoom]');
+    slider.value=String(preference.value);
+    slider.setAttribute('aria-valuetext',label);
+    slider.disabled=preference.locked;
+    control.querySelector('[data-act="studio-zoom-reset"]').disabled=preference.locked;
+    const lock=control.querySelector('[data-act="studio-zoom-lock"]');
+    lock.setAttribute('aria-pressed',String(preference.locked));
+    lock.querySelector('span').textContent=preference.locked?'Mở khóa zoom':'Khóa làm mặc định';
+  }
+}
 
 export function studioControls(soundOn, volume, photo) {
   return `<header class="modal-heading"><h2 id="dialog-title">Điều khiển</h2></header>

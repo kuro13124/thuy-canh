@@ -1,6 +1,7 @@
 import {itemsById} from './catalog.js';
 import {studioStandsById} from './stand-specs.js';
 import {icon} from './icons.js';
+import {zoomControl} from './studio-controls.js';
 import studioLogo from '../art/thuy-canh/icon.svg';
 const logoSrc=studioLogo.replaceAll('&','&amp;').replaceAll('"','&quot;');
 
@@ -29,10 +30,10 @@ export function studioScene(state,picker,feedButton) {
   const tab=(action,symbol,label)=>`<button class="studio-round" data-act="${action}" title="${label}" aria-label="${label}">${icon(symbol,17)}</button>`;
   return `<section class="studio-display" id="tank-frame" aria-labelledby="studio-room-name">
       <div class="studio-stage world-stage" id="tank-stage"><div id="aquarium" class="aquarium-mount"></div>
-        <div class="studio-view-actions"><div id="room-picker-slot">${picker}</div>${tab('reset','RotateCcw','Trở về cửa phòng')}</div>
+        <div class="studio-view-actions"><div id="room-picker-slot">${picker}</div><div class="room-view-tools">${zoomControl()}${tab('reset','RotateCcw','Trở về cửa phòng')}</div></div>
         <div class="studio-hero-caption"><div><h1 id="studio-room-name">Phòng nuôi cá</h1><p id="room-status">${roomStatus(state)}</p></div><button class="enter-room-control" data-act="expand" aria-label="Vào phòng 3D">${icon('Maximize',20)}<span>Vào phòng 3D</span></button></div>
         <div class="room-visit-bar"><button class="room-leave" data-act="studio-room-exit">${icon('ArrowLeft',18)} Ra khỏi phòng</button><span id="visit-tank"></span></div>
-        <div class="room-visit-tools"><button class="room-recenter" data-act="reset" aria-label="Trở về cửa phòng" title="Trở về cửa phòng">${icon('RotateCcw',18)}</button><button class="visit-inventory" data-act="studio-room-stock">${icon('PackageOpen',21)} Kho đồ</button></div>
+        <div class="room-visit-tools"><button class="room-lamp" data-act="studio-light-now" hidden aria-label="Bật đèn hồ" title="Bật đèn hồ">${icon('Sun',20)}</button>${zoomControl()}<button class="room-recenter" data-act="reset" aria-label="Trở về cửa phòng" title="Trở về cửa phòng">${icon('RotateCcw',18)}</button><button class="visit-inventory" data-act="studio-room-stock">${icon('PackageOpen',21)} Kho đồ</button></div>
       </div>
       <div class="studio-scene-foot"><button class="room-build" data-act="studio-room-stock" aria-label="Mở kho để bố trí đồ">${icon('PackageOpen',18)} Kho đồ</button><div id="tank-feed">${roomAction(state,feedButton)}</div></div></section>
     <div id="studio-below"></div>`;

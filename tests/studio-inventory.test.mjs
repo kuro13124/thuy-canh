@@ -73,6 +73,29 @@ test('bare studio glass has ambient room light only until a purchased lamp is mo
   await g.recoverItem('lamp_clip','tank');assert.equal(light().lit,false);assert.equal(light().effectivePercent,0);
 });
 
+test('an installed lamp can be switched at night, restored from backup and returned to its old timer',async()=>{
+  const clock=()=>new Date('2026-12-02T23:10:00+07:00');
+  const g=setup('studio',new Map(),clock);
+  await g.buy('tank');await drop(g,'tank');await g.buy('lamp_clip');await drop(g,'lamp_clip');
+  const change=(mode,token)=>g.changeLamp('mode',mode,'tank','lamp_clip',token);
+  await g.changeLamp('power',true,'tank','lamp_clip'); // Replayed by older v10 saves.
+  const old=g.exportSave();
+  const light=()=>g.getState().ecology.lighting;
+  assert.equal(light().mode,'timer');assert.equal(light().lit,false);
+  await change('on','night-switch');await change('on','night-switch');
+  const saved=g.exportSave();
+  assert.equal(JSON.parse(saved).events.filter(e=>e.id==='night-switch').length,1);
+  assert.equal(light().lit,true);assert.ok(light().effectivePercent>0);
+  const copy=setup('studio',new Map(),clock);await copy.importSave(saved);
+  assert.deepEqual(copy.getState().ecology.lighting,light());
+  await assert.rejects(change('brightness'));
+  await assert.rejects(g.changeLamp('mode','off','tank','lamp_bar'));
+  assert.equal(g.exportSave(),saved);
+  await change('timer');assert.equal(light().lit,false);
+  await copy.importSave(old);assert.deepEqual(copy.getState().ecology.lighting,light());
+  await g.recoverItem('lamp_clip','tank');await assert.rejects(change('on'));
+});
+
 test('studio accessories, food and root tabs stay in inventory until installed on a usable target',async()=>{
   const g=setup();
   for(const supply of studioSupplies){

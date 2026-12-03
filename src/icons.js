@@ -1,7 +1,7 @@
 import {
   Anchor, ArrowLeft, PackageOpen, ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, BookOpen, Box, Check,
   ChevronRight, CircleCheck, Clock, Coins, DatabaseBackup, Download, Droplet, Fish,
-  Flame, Focus, Hand, HandCoins, HeartPulse, Layers, Maximize, Minus, MousePointer2,
+  Flame, Focus, Hand, HandCoins, HeartPulse, Layers, LockKeyhole, Maximize, Minus, MousePointer2,
   Orbit, Pencil, Plus, Rotate3d, RotateCcw, Save, Shell, ShoppingBag, SlidersHorizontal,
   Sprout, Search, Sun, Target, Trophy, Upload, Utensils, Volume2, VolumeX, Wallet, Waves, X,
 } from 'lucide';
@@ -9,7 +9,7 @@ import {
 const icons = {
   Anchor, ArrowLeft, PackageOpen, ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, BookOpen, Box, Check,
   ChevronRight, CircleCheck, Clock, Coins, DatabaseBackup, Download, Droplet, Fish,
-  Flame, Focus, Hand, HandCoins, HeartPulse, Layers, Maximize, Minus, MousePointer2,
+  Flame, Focus, Hand, HandCoins, HeartPulse, Layers, LockKeyhole, Maximize, Minus, MousePointer2,
   Orbit, Pencil, Plus, Rotate3d, RotateCcw, Save, Shell, ShoppingBag, SlidersHorizontal,
   Sprout, Search, Sun, Target, Trophy, Upload, Utensils, Volume2, VolumeX, Wallet, Waves, X,
 };

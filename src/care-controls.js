@@ -24,19 +24,23 @@ function lampChoice(label,setting,value,selected) {
 }
 function lighting(w,now,light,demo) {
   const active=light?.active||'',fixture=itemsById[active];
+  const mode=light?.mode??'timer';
   const choices=demo?lamps:lamps.filter(l=>light?.owned.includes(l.id));
   const emptyLabel=light?.builtIn===false?'Chưa lắp đèn':'Đèn cơ bản của hồ';
   if(light?.builtIn===false&&!active&&!choices.length)
-    return '<p>Hồ đang nhận ánh sáng trong phòng. Lắp một mẫu đèn từ kho để chiếu sáng cho cây và đặt hẹn giờ.</p><button class="inline-action" data-act="shop-lamps">Xem đèn trong cửa hàng</button>';
+    return '<p>Hồ đang nhận ánh sáng trong phòng. Lắp đèn từ kho để bật, tắt hoặc hẹn giờ.</p><button class="inline-action" data-act="shop-lamps">Xem đèn trong cửa hàng</button>';
   const equipment=`<div class="lamp-controls" data-mounted="${active}">
     ${choices.length?`<label>Đèn đang lắp<select data-lamp-equip><option value="">${emptyLabel}</option>${choices.map(l=>`<option value="${l.id}" ${active===l.id?'selected':''}>${l.name}</option>`).join('')}</select></label>`:'<span>'+emptyLabel+'</span>'}
-    ${fixture?`<div class="life-options"><span>Công tắc</span><div role="group" aria-label="Công tắc đèn">${lampChoice('Bật theo lịch','power','on',light.on)}${lampChoice('Tắt đèn','power','off',!light.on)}</div></div>
+    ${fixture?`<div class="life-options"><span>Công tắc</span><div role="group" aria-label="Công tắc đèn">${lampChoice('Bật ngay','mode','on',mode==='on')}${lampChoice('Tắt đèn','mode','off',mode==='off')}${lampChoice('Hẹn giờ','mode','timer',mode==='timer')}</div></div>
       ${fixture.levels.length>1?`<div class="life-options"><span>Mức sáng</span><div role="group" aria-label="Mức sáng">${fixture.levels.map(v=>lampChoice(v+'%','level',v,light.level===v)).join('')}</div></div>`:''}`:''}
     ${demo?'':'<button class="inline-action" data-act="shop-lamps">Xem đèn trong cửa hàng</button>'}</div>`;
-  return `<div class="life-facts"><span>Đèn ${w.lightOn?'đang sáng':'đang tắt'} <b>${timeLabel(now)}</b></span><span>Giờ Việt Nam</span></div>
+  const schedule=mode==='timer'?`
     <div class="dayline" aria-hidden="true"><i style="left:${100*w.lightStart/24}%;width:${100*w.lightHours/24}%"></i><b style="left:${100*w.localHour/24}%"></b></div>
-    <p>Lịch sáng từ ${String(w.lightStart).padStart(2,'0')}:00 đến ${String(w.lightEnd).padStart(2,'0')}:00. ${light?.on===false?'Công tắc đang tắt, kể cả trong giờ sáng.':light?.dimmed?'Đèn đang hạ sáng để cá làm quen với hồ.':w.lightHours>10?'Chiếu sáng lâu khiến rêu mọc nhanh hơn.':'Trong khoảng tối, cá hoạt động ban ngày sẽ bơi chậm lại.'}</p>${equipment}
-    <div class="life-options"><span>Chiếu sáng mỗi ngày</span><div role="group" aria-label="Số giờ sáng mỗi ngày">${[8,10,14].map(h=>choice(h+' giờ','light',h,w.lightHours===h)).join('')}</div></div>`;
+    <p>Lịch sáng từ ${String(w.lightStart).padStart(2,'0')}:00 đến ${String(w.lightEnd).padStart(2,'0')}:00.</p>
+    <div class="life-options"><span>Chiếu sáng mỗi ngày</span><div role="group" aria-label="Số giờ sáng mỗi ngày">${[8,10,14].map(h=>choice(h+' giờ','light',h,w.lightHours===h)).join('')}</div></div>`:
+    fixture?`<p>${mode==='on'?'Đèn sáng liên tục đến khi bạn tắt hoặc chọn hẹn giờ.':'Đèn sẽ sáng lại khi bạn bật hoặc chọn hẹn giờ.'}</p>`:'';
+  return `<div class="life-facts"><span>Đèn ${w.lightOn?'đang sáng':'đang tắt'} <b>${timeLabel(now)}</b></span><span>Giờ Việt Nam</span></div>
+    ${equipment}${schedule}${light?.lit&&light.dimmed?'<p>Đèn đang hạ sáng để cá làm quen với hồ.</p>':''}`;
 }
 function breeding(b,demo,now,sparse) {
   const species=itemsById[b.speciesId]?.name||'';

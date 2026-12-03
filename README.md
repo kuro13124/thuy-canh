@@ -2,9 +2,13 @@
 
 Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.1/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.5.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
 - **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.1/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.5.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+
+**Góc nhìn và đèn hồ trong bản 1.5.** Người chơi đứng ở tầm mắt 1,62 m. Xòe hoặc chụm hai ngón để zoom từ 0,75× đến 3×, hoặc nhấn nút kính lúp và kéo thanh chỉnh. Chọn **Khóa làm mặc định** để giữ đúng mức đó khi đi, đặt đồ và mở lại game trên cùng thiết bị. Muốn chỉnh lại, chọn **Mở khóa zoom**. Trên máy tính có thể dùng con lăn trong phòng.
+
+Trong phòng 3D, chạm biểu tượng mặt trời để bật hoặc tắt đèn của hồ đang chọn, kể cả ban đêm. Biểu tượng xuất hiện sau khi bạn lắp đèn. Để chạy lại theo lịch đã đặt, vào **Chăm sóc → Hằng ngày → Đèn hồ** và chọn **Hẹn giờ**. [Ảnh cùng một hồ ở mức zoom 2× khi tắt và bật đèn](./art/thuy-canh/den-va-zoom-1.5.png).
 
 **Đồ họa trong bản 1.4.1.** Phòng, màn bố trí và khung xem cá 360° tận dụng mật độ điểm ảnh của điện thoại. Khi máy vẽ nhiều khung hình liên tiếp quá chậm, game tự hạ độ phân giải và tăng lại khi ổn định. Vân gỗ sàn và kệ lấy từ ảnh quét có độ phân giải cao hơn. [So sánh cùng góc nhìn ở bản 1.4.0 và 1.4.1](./art/thuy-canh/do-net-1.4.1.png).
 

@@ -4,10 +4,10 @@ import {bindRoomGestures} from '../src/studio-world-gestures.js';
 import {PerspectiveCamera,Vector3} from 'three';
 import {firstPersonCamera} from '../src/studio-world-camera.js';
 
-function gestures(t){
+function gestures(t,actions=[]){
   const host=Object.assign(new EventTarget(),{style:{},setPointerCapture(){},matches:()=>false,querySelector:()=>null});
   const events=[];
-  const callbacks=Object.fromEntries(['dragPlacement','endPlacement','cancelPlacement','tap','startMulti','twist']
+  const callbacks=Object.fromEntries(['dragPlacement','endPlacement','cancelPlacement','tap','startMulti','twist',...actions]
     .map(name=>[name,(...args)=>events.push([name,...args])]));
   const oldWindow=globalThis.window;
   globalThis.window=new EventTarget();
@@ -37,6 +37,26 @@ test('a canceled or intercepted drag never produces a drop and two-finger rotati
   send('pointermove',69,42,2);send('pointerup',33,20);send('pointerup',69,42,2);
   assert.deepEqual(events.map(([name])=>name),['dragPlacement','cancelPlacement','dragPlacement','startMulti','twist']);
   assert.ok(events.at(-1)[1]<0);
+});
+
+test('spreading two fingers changes optics without walking or rotating a placement',t=>{
+  const {send,events}=gestures(t,['panWalk','zoomBy']);
+  send('pointerdown',100,100);send('pointerdown',160,100,2);
+  send('pointermove',90,100);send('pointermove',170,100,2);
+  send('pointermove',80,100);send('pointermove',180,100,2);
+  send('pointerup',80,100);send('pointerup',180,100,2);
+  assert.ok(events.slice(1).every(([name])=>name==='zoomBy'));
+  const factor=events.slice(1).reduce((product,[,ratio])=>product*ratio,1);
+  assert.ok(Math.abs(factor-100/60)<1e-8);
+});
+
+test('parallel two-finger drags walk without pinching or turning furniture',t=>{
+  const {send,events}=gestures(t,['panWalk','zoomBy']);
+  send('pointerdown',100,100);send('pointerdown',160,100,2);
+  send('pointermove',100,107);send('pointermove',160,107,2);
+  send('pointermove',100,117);send('pointermove',160,117,2);
+  assert.ok(events.slice(1).every(([name])=>name==='panWalk'));
+  assert.equal(events.slice(1).reduce((sum,[,x,y])=>sum+y,0),17);
 });
 
 test('analog walking survives a look gesture, respects the stand, and stops on release',t=>{

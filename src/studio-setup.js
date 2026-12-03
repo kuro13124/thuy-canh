@@ -5,6 +5,7 @@ import {hardscapeInstance} from './studio-hardscape.js';
 import {roomRecoveryIssue,roomSuggestedPoint,standSupportsTank,tankOnStand} from './studio-room-layout.js';
 import {mountStudioRoom} from './studio-world.js';
 import {bindRoomGestures} from './studio-world-gestures.js';
+import {zoomControl} from './studio-controls.js';
 
 const centre={x:.5,z:.5};
 const numbers=new Intl.NumberFormat('vi-VN');
@@ -91,7 +92,7 @@ function viewportMarkup(item,header,stock,fields,commitButton){
     <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
       <div class="placement-status" aria-live="polite"><span>Đang mở phòng 3D…</span></div>
     </div>
-    <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button></div>
+    <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button>${zoomControl()}</div>
     <aside class="room-edit-controls" aria-label="Điều chỉnh vật đang đặt">
       <div class="edit-panel-scroll">${header}
         <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
@@ -153,7 +154,7 @@ function actionLabel(item,moving){
   return 'Xác nhận lắp';
 }
 
-export function createSetupController({game,getState,modal,dialog,showToast,riskBox,sexSelect,onDone,getRoomPose,setRoomPose,getRoomWorld}){
+export function createSetupController({game,getState,modal,dialog,showToast,riskBox,sexSelect,onDone,getRoomPose,setRoomPose,getRoomWorld,getZoomOptions}){
   let session=null,world=null,worldState=null,unbindGestures=null,panelSize=null,worldTicket=0;
   let frame=null,pendingPoint=null;
   const keys=new Set();
@@ -192,7 +193,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   }
   function releaseWorld(remember=true){
     ++worldTicket;
-    const pose=remember&&world&&(session?.entered||isFurniture(session?.item))&&session.ready?world.getPose():null;
+    const pose=remember&&world&&isFurniture(session?.item)&&session.ready?world.getPose():null;
     unbindGestures?.();unbindGestures=null;
     panelSize?.disconnect();panelSize=null;
     if(frame!==null)cancelAnimationFrame(frame);
@@ -321,7 +322,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       const issue=refreshValidation(),{position,opts}=session;
       session.preview={position:{x:position.x,z:position.z},supportId:position.standId||null,
         rotation:position.rotation||0,coverage:opts.coverage,valid:!issue};
-      const worldOptions={state:worldState,preview:session.preview,pose:isFurniture(item)?getRoomPose?.():undefined,
+      const worldOptions={...getZoomOptions?.(),state:worldState,preview:session.preview,pose:isFurniture(item)?getRoomPose?.():undefined,
         editing:{itemId:item.id,tankId:target,key,moving},onError,
         onReady:()=>queueMicrotask(()=>{if(valid()){session.ready=true;find('.placement-status').hidden=true;refreshValidation();}})};
       world=getRoomWorld?.()?.borrowEditor?.(container,worldOptions)??mountStudioRoom(container,worldOptions);
@@ -347,6 +348,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         startMulti:undoDrag,cancelPlacement:undoDrag,
         look:(dx,dy)=>world?.look(dx,dy),
         panWalk:(dx,dy)=>world?.panWalk(dx,dy),
+        zoomBy:factor=>world?.zoomBy?.(factor),
         tap:(cx,cy,mode)=>{
           if(!session?.ready||session.committing)return;
           if(mode==='look')world.walkToScreen(cx,cy);
@@ -494,5 +496,8 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     await game.recoverItem(key,target);
     onDone();showToast('Đã thu '+(studioItem(id)?.name||'vật phẩm')+' về kho.');
   }
-  return {open,commit,recover,refreshValidation,dispose};
+  return {open,commit,recover,refreshValidation,dispose,setZoom(value){
+    if(!world||!isOpen())return false;
+    world.setZoom?.(value);return true;
+  }};
 }

@@ -6,7 +6,7 @@ import {sandField} from './hardscape.js';
 import {studioRoomScene} from './studio-room-scene.js';
 import {studioItem} from './studio-inventory.js';
 import {ROOM_WIDTH,ROOM_DEPTH,roomFootprints} from './studio-room-layout.js';
-import {firstPersonCamera,localBounds,worldPoint,roomPoint,poseMatrix} from './studio-world-camera.js';
+import {firstPersonCamera,roomEyeHeight,localBounds,worldPoint,roomPoint,poseMatrix} from './studio-world-camera.js';
 import {furnitureLayout,tankVisualData} from './studio-world-preview.js';
 
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -37,6 +37,7 @@ function markerMesh() {
 
 export function mountStudioRoom(container,options){
   let {editing,onReady,onError}=options;
+  let activeOptions=options;
   let editItem=editing&&studioItem(editing.itemId),furnitureEdit=!!dimensions(editItem?.id);
   let lease=null,homeState=options.state,homePaused=false,returnPose=null,session=0,loadingPreview=false;
   const host=document.createElement('div');host.className='studio-world-surface';
@@ -59,13 +60,17 @@ export function mountStudioRoom(container,options){
   catch(e){
     fault(e);
     const noop=()=>{};
-    return {setState:noop,setPreview:noop,pickPlacement:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
+    return {setState:noop,setPreview:noop,pickPlacement:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
   }
   const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH});
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
   stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
   const marker=markerMesh();stage.scene.add(marker.group);
-  navigation=firstPersonCamera(stage,()=>fixtures.values());
+  navigation=firstPersonCamera(stage,()=>fixtures.values(),{
+    zoom:options.zoom,
+    isZoomLocked:()=>(activeOptions.isZoomLocked??options.isZoomLocked)?.()??false,
+    onZoomChange:value=>(activeOptions.onZoomChange??options.onZoomChange)?.(value)
+  });
   const joystick=mountRoomJoystick(host,navigation);
   const pointer=new THREE.Vector2(),raycaster=new THREE.Raycaster();
   function notifyReady(){
@@ -268,7 +273,7 @@ export function mountStudioRoom(container,options){
     const metres=1.65/Math.max(200,Math.min(stage.canvas.clientHeight,stage.canvas.clientWidth));
     navigation.walk(dx*metres,-dy*metres);
   }
-  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,interrupt:navigation.stopDestination,
+  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,zoomBy:navigation.zoomBy,interrupt:navigation.stopDestination,
     tap(cx,cy){if(!selectAt(cx,cy))walkToScreen(cx,cy);}});}
   let unbind=editing?null:homeGestures();
   stage.animate(dt=>{
@@ -277,6 +282,7 @@ export function mountStudioRoom(container,options){
     if(editing&&preview&&!marker.group.visible)paintMarker();
   });
   function configure(next){
+    activeOptions=next;
     session++;ready=false;editing=next.editing;onReady=next.onReady;onError=next.onError;
     editItem=editing&&studioItem(editing.itemId);furnitureEdit=!!dimensions(editItem?.id);
     state=next.state;preview=next.preview||null;
@@ -294,10 +300,13 @@ export function mountStudioRoom(container,options){
       });
     }
   }
+  function restorePose(pose){
+    return navigation.setPose(pose&&!editing?{...pose,y:roomEyeHeight}:pose);
+  }
   configure(options);navigation.reset();
-  if(options.pose)navigation.setPose(options.pose);
+  if(options.pose)restorePose(options.pose);
   else if(editing&&!furnitureEdit)focusPreview();
-  else if(!editing&&state.activeTankId)navigation.aim(fixtures.get(state.activeTankId),state.activeTankId,false,49);
+  else if(!editing&&state.activeTankId)navigation.aim(fixtures.get(state.activeTankId),state.activeTankId,false);
   const controls={setState(next){state=next;sync();},
     setPreview(next){
       if(!active||failed)return;
@@ -313,19 +322,20 @@ export function mountStudioRoom(container,options){
       }
       sync();
     },pickPlacement,focusPreview,
-    panWalk,walkToScreen,getPose:navigation.getPose,setPose:navigation.setPose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
-    zoom:navigation.zoom,resetView(){if(editing)focusPreview();else navigation.reset();}};
+    panWalk,walkToScreen,getPose:navigation.getPose,setPose:restorePose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
+    getZoom:navigation.getZoom,setZoom:navigation.setZoom,zoomBy:navigation.zoomBy,zoom:navigation.zoom,
+    resetView(){if(editing)focusPreview();else navigation.reset();}};
   function suspend(value){paused=!!value;joystick.reset();navigation.stop();stage.setPaused(paused);}
   return {...controls,
     stopMovement(){joystick.reset();navigation.stop();},
     setState(next){homeState=next;if(!lease)controls.setState(next);},
-    setPose(pose){if(lease)returnPose=pose;else navigation.setPose(pose);},
+    setPose(pose){if(lease)returnPose=pose;else restorePose(pose);},
     borrowEditor(target,next){
       if(options.editing||lease||failed||!active)return null;
       returnPose=navigation.getPose();unbind?.();unbind=null;
       target.append(host);stage.resize();suspend(false);
       configure(next);
-      if(next.pose)navigation.setPose(next.pose);else if(!furnitureEdit)focusPreview();
+      if(next.pose)restorePose(next.pose);else if(!furnitureEdit)focusPreview();
       const handle={...controls,setPaused:suspend,dispose(){
         if(!active||lease!==handle)return;
         lease=null;container.append(host);stage.resize();
@@ -334,7 +344,7 @@ export function mountStudioRoom(container,options){
           failed=false;failedAsset=null;errorNote.remove();errorNote=null;
         }
         configure({...options,state:homeState});
-        navigation.setPose(returnPose);returnPose=null;
+        restorePose(returnPose);returnPose=null;
         unbind=homeGestures();suspend(homePaused);
       }};
       lease=handle;return handle;

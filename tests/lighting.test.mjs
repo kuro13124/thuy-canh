@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startTankEcology,advanceTankEcology} from '../src/ecology.js';
-import {buyLamp,equipLamp,setLampLevel,setLampPower,lightingView} from '../src/lighting.js';
+import {buyLamp,equipLamp,setLampLevel,setLampPower,setLampMode,lightingView} from '../src/lighting.js';
 import {husbandryView,setLightHours} from '../src/husbandry.js';
 import {gardenView} from '../src/garden-life.js';
 import {addLifeFish} from '../src/fish-life.js';
@@ -9,13 +9,44 @@ import {setTankPump} from '../src/water.js';
 
 const H=3600000;
 const start=Date.parse('2026-12-02T08:00:00+07:00');
-function tank(id='tank_long'){
+function tank(id='tank_long',version=4){
   const t={id,fish:['swordtail','neon','neon','neon','neon'],plants:['anubias','java_fern','rotala','ludwigia'],filters:{hangon:2},filterId:'hangon',lastFedAt:null};
-  startTankEcology(t,start,true,4);
+  startTankEcology(t,start,true,version);
   return t;
 }
 const close=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<tolerance,`${a} vs ${b}`);
 const age=(t,hours)=>advanceTankEcology(t,start+hours*H);
+
+test('manual light crosses midnight and feeds the same overnight plant, algae and gas simulation as daytime light',()=>{
+  const lit=tank('tank_long',5),dark=tank('tank_long',5);
+  for(const t of [lit,dark]){
+    buyLamp(t,'lamp_planted');
+    setTankPump(t,false);
+    age(t,13); // 21:00 in the tank's timer.
+    assert.equal(lightingView(t).lit,false);
+  }
+  setLampMode(lit,'on');
+  assert.equal(lightingView(lit).mode,'on');
+  assert.equal(lightingView(lit).scheduledOn,false);
+  assert.equal(husbandryView(lit).lightOn,true);
+  setLightHours(lit,10);
+  const stepped=structuredClone(lit);
+  for(let n=13.25;n<=20;n+=.25)age(stepped,n);
+  for(const t of [lit,dark])age(t,20); // 04:00 the following morning.
+  assert.equal(lightingView(lit).lit,true);
+  assert.equal(lightingView(dark).lit,false);
+  assert.ok(lit.lighting.gardenDose>dark.lighting.gardenDose);
+  assert.ok(lit.environment.algae>dark.environment.algae);
+  assert.ok(lit.environment.water.oxygen>dark.environment.water.oxygen);
+  assert.ok(lit.minerals.co2<dark.minerals.co2);
+  close(lit.lighting.gardenDose,stepped.lighting.gardenDose);
+  close(lit.environment.water.oxygen,stepped.environment.water.oxygen);
+  close(lit.minerals.co2,stepped.minerals.co2);
+  close(lit.environment.algae,stepped.environment.algae);
+  setLampMode(lit,'timer');assert.equal(lightingView(lit).lit,false);
+  age(lit,25);assert.equal(lightingView(lit).lit,true);
+  setLampMode(lit,'off');assert.equal(husbandryView(lit).lightOn,false);
+});
 
 test('lamps belong to their tank, remember switches and levels, and run on the local timer',()=>{
   const a=tank(),b=tank('tank');

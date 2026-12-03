@@ -3,7 +3,8 @@ import './install.js';
 import './style.css';
 import './studio.css';
 import './studio-pages.css';
-import {studioControls} from './studio-controls.js';
+import {studioControls,showRoomZoom} from './studio-controls.js';
+import {roomZoomPreference} from './room-zoom.js';
 import {roomPresentation} from './room-presentation.js';
 import {game as savingsGame,createGameStore,catalog,limits} from './game.js';
 import {studioFrame,studioOverview,studioScene,studioRoutes,studioCareShell,roomStatus,roomAction} from './studio-interface.js';
@@ -18,7 +19,7 @@ import {scenarioTank,habitatDemos} from './habitat-demo.js';
 import {applyAdvancedCare,feedTankPortion,recruitLivebearers} from './advanced-care.js';
 import {addLifeFish} from './fish-life.js';
 import {lifePanel} from './care-controls.js';
-import {buyLamp,equipLamp,setLampLevel,setLampPower} from './lighting.js';
+import {buyLamp,equipLamp,setLampLevel,setLampMode} from './lighting.js';
 import {isLivebearer,pairLivebearers,setNursery,releaseYoung} from './breeding.js';
 import {servePortion,setLightHours,skimLeftovers} from './husbandry.js';
 import {groupNames as baseGroups,itemsById as baseItems} from './catalog.js';
@@ -39,6 +40,18 @@ const asset = name => window.AQUASAVE_ASSETS?.[name] || `./${name}`;
 const img = id => asset(!studio&&Object.hasOwn(standsByTank,id)?tankSetImage(id):`fresh/thumbs/${id}.webp`);
 const studio=document.documentElement.dataset.edition==='studio';
 const game=studio?createGameStore({edition:'studio'}):savingsGame;
+const roomLens=studio?roomZoomPreference(()=>window.localStorage):null;
+function roomZoomOptions(){
+  return {zoom:roomLens.value,isZoomLocked:()=>roomLens.locked,onZoomChange(value){
+    roomLens.set(value);showRoomZoom(roomLens);
+  }};
+}
+function chooseRoomZoom(value){
+  if(roomLens.locked)return;
+  roomLens.set(value);
+  if(!setup.setZoom(roomLens.value))aquarium?.setZoom?.(roomLens.value);
+  showRoomZoom(roomLens);
+}
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
 let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false;
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
@@ -379,6 +392,7 @@ function renderHome() {
     $('#main').innerHTML=studioScene(state,tankPicker(),feedButton());
     $('#studio-below').innerHTML=studioOverview(state,img);
     ensureStudioRoom($('#aquarium'));
+    showRoomZoom(roomLens);
     aquarium.setPaused(document.hidden||dialog.open);
     return;
   }
@@ -392,7 +406,7 @@ function ensureStudioRoom(slot){
   if(!aquarium){
     studioRoomMount=slot||document.createElement('div');
     studioRoomMount.id='aquarium';studioRoomMount.className='aquarium-mount';
-    aquarium=mountStudioRoom(studioRoomMount,{state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
+    aquarium=mountStudioRoom(studioRoomMount,{...roomZoomOptions(),state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
       onItemClick:id=>showInspect(id),onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
     aquarium.setPaused(!slot||document.hidden||dialog.open);
   }else if(slot&&slot!==studioRoomMount){
@@ -408,6 +422,18 @@ function mountOwnedTank(){
 function syncVisitTarget(){
   const slot=$('#visit-tank');if(!slot)return;
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
+  syncVisitLight();
+}
+function syncVisitLight(){
+  const button=$('[data-act="studio-light-now"]');if(!button)return;
+  const light=state.ecology?.lighting;
+  button.hidden=!light?.active;
+  if(button.hidden)return;
+  button.dataset.tank=state.activeTankId;
+  button.dataset.fixture=light.active;
+  button.setAttribute('aria-pressed',String(light.lit));
+  button.title=light.lit?'Tắt đèn hồ':'Bật đèn hồ ngay';
+  button.setAttribute('aria-label',button.title);
 }
 function openRoomStock(){
   shoppingInRoom=false;
@@ -456,6 +482,7 @@ function jumpStudioCare(target){
   if(route==='cham-soc')renderStudioCare();else location.hash='cham-soc';
 }
 const setup=createSetupController({game,getState:()=>state,modal,dialog,showToast,riskBox,sexSelect,
+  getZoomOptions:roomZoomOptions,
   getRoomWorld:()=>studio?ensureStudioRoom():null,
   getRoomPose:()=>aquarium?.getPose?.()??lastRoomPose,
   setRoomPose:pose=>{if(pose){lastRoomPose=pose;aquarium?.setPose?.(pose);}},onDone:()=>{
@@ -572,6 +599,7 @@ function refresh(s) {
     if(immersive){
       homeDetailsPending=true;
       if(s.activeTankId!==prev.activeTankId||Object.keys(s.tanks).length!==Object.keys(prev.tanks).length)syncVisitTarget();
+      else syncVisitLight();
     }else refreshHomeDetails();
   }else if(route==='ho-ca'){
     if(!state.hasTank||state.activeTankId!==prev.activeTankId||Boolean(s.fish.length)!==Boolean(prev.fish.length)){
@@ -627,6 +655,7 @@ function modal(kind,contents,classes='') {
   syncWaterSound();
   dialog.className=`modal ${classes}`;
   dialog.innerHTML=`<div class="modal-shell">${btn('close','X','Đóng','modal-close')}${contents}</div>`;
+  if(studio&&kind==='studio-setup')showRoomZoom(roomLens,dialog);
   if(!dialog.open)dialog.showModal();
   document.body.classList.add('has-dialog');
   aquarium?.setPaused(true);
@@ -908,6 +937,7 @@ function syncRoomPresentation(){
 function setVisit(enter,updateHistory=true){
   const frame=$('#tank-frame');if(!frame||enter===immersive)return;
   immersive=enter;
+  for(const lens of frame.querySelectorAll('.room-lens[open]'))lens.open=false;
   frame.classList.toggle('immersive',enter);
   document.body.classList.toggle('in-tank',enter);
   document.body.classList.toggle('room-entered',enter);
@@ -925,6 +955,8 @@ function setVisit(enter,updateHistory=true){
   syncRoomPresentation();
 }
 function backInRoom(){
+  const lens=document.querySelector('.room-lens[open]');
+  if(lens){lens.open=false;lens.querySelector('summary')?.focus({preventScroll:true});return true;}
   if(!studio||!immersive)return false;
   if(!dialog.open){setVisit(false);return true;}
   if(modalKind==='room-shop'){openRoomStock();return true;}
@@ -933,6 +965,15 @@ function backInRoom(){
   shoppingInRoom=false;dialog.close();return true;
 }
 if(studio){
+  document.addEventListener('pointerdown',event=>{
+    const current=event.target.closest?.('.room-lens');
+    for(const lens of document.querySelectorAll('.room-lens[open]'))if(lens!==current)lens.open=false;
+  },true);
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&document.querySelector('.room-lens[open]')){
+      event.preventDefault();event.stopImmediatePropagation();backInRoom();
+    }
+  },true);
   window.thuyCanhBack=backInRoom;
   window.addEventListener('popstate',()=>{
     if(immersive&&!history.state?.thuyCanhRoom){
@@ -967,14 +1008,14 @@ async function handleLampControl(control) {
   const panel=control.closest('.life-panel'),id=panel.dataset.lifeTank,demo=panel.dataset.lifeDemo==='true';
   const from=control.closest('.lamp-controls').dataset.mounted||null;
   const setting=control.matches('select')?'equip':control.dataset.setting;
-  const value=setting==='equip'?control.value||null:setting==='level'?Number(control.dataset.option):control.dataset.option==='on';
+  const value=setting==='equip'?control.value||null:setting==='level'?Number(control.dataset.option):control.dataset.option;
   if(!demo){await game.changeLamp(setting,value,id,from);return;}
   if(modalKind!=='demo'||dialog.dataset.sample!==id)return;
   const tank=sampleRoom(id).tank;
   if((tank.lighting?.active||null)!==from)return;
   if(setting==='equip')fitSampleLamp(tank,value);
   else if(setting==='level')setLampLevel(tank,value);
-  else setLampPower(tank,value);
+  else setLampMode(tank,value);
   showDemo(id);
 }
 async function handleLifeControl(button) {
@@ -1036,6 +1077,15 @@ document.addEventListener('click',async e=>{
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-room-exit'){setVisit(false);return;}
+    if(act==='studio-zoom-lock'){roomLens.toggleLock();showRoomZoom(roomLens);return;}
+    if(act==='studio-zoom-reset'){chooseRoomZoom(1);return;}
+    if(act==='studio-light-now'){
+      const light=state.ecology?.lighting, fixture=button.dataset.fixture, tank=button.dataset.tank;
+      if(tank===state.activeTankId&&fixture&&fixture===light?.active){
+        await perform(()=>game.changeLamp('mode',light.lit?'off':'on',tank,fixture));
+      }
+      return;
+    }
     if(act==='studio-room-shop'){roomShopFilter=state.hasTank?'hardscape':'furniture';openRoomShop();return;}
     if(act==='studio-shop-tab'){roomShopFilter=id;openRoomShop();return;}
     if(act==='studio-edit-stock'){setup.dispose();openRoomStock();return;}
@@ -1139,6 +1189,7 @@ document.addEventListener('click',async e=>{
   });
 });
 document.addEventListener('input',e=>{
+  if(studio&&e.target.matches('[data-room-zoom]')){chooseRoomZoom(e.target.valueAsNumber);return;}
   if(studio&&e.target.id==='studio-volume'){updateVolume(e.target.valueAsNumber);return;}
   if(e.target.id==='studio-buy-count'){const q=Number(e.target.value),item=items[dialog.dataset.id];$('#studio-total').textContent=Number.isSafeInteger(q)&&q>0&&Number.isSafeInteger(q*item.price)?money(q*item.price):'—';}
   if(e.target.id==='shop-search'){shopQuery=e.target.value;renderShopGrid();}

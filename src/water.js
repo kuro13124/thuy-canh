@@ -1,7 +1,7 @@
 import {itemsById} from './catalog.js';
 import {foodDecayBand} from './food-decay.js';
 import {fryCount} from './breeding.js';
-import {lampFactor} from './lighting.js';
+import {illuminatedHours,lampFactor} from './lighting.js';
 import {algaeUnderLamp} from './husbandry.js';
 import {upkeepInterval,ageUpkeep,oxygenAfterLamp} from './water-upkeep.js';
 import {mineralWaterView,replaceMinerals,bufferSupport,bufferInterval,useBuffer} from './mineral-water.js';
@@ -94,6 +94,7 @@ export function ageTankWater(tank,end,load,digesting) {
   let remaining=(end-env.cursor)/HOUR;
   const totalHours=remaining;
   const care=env.husbandry;
+  const litHours=illuminatedHours(tank);
   const eaten=digesting?(care?.mealStrength??1):0;
   while(remaining>EPS) {
     const fed=1+.65*eaten;
@@ -135,7 +136,7 @@ export function ageTankWater(tank,end,load,digesting) {
     w.ammonia=roundToZero(bound(w.ammonia+aRate*dt));
     w.nitrite=roundToZero(bound(w.nitrite+iRate*dt));
     w.nitrate=bound(w.nitrate+(oxidizedNitrite-.006*plantCount/volume)*dt);
-    w.oxygen=step?oxygenAfterLamp(w.oxygen,end-remaining*HOUR,dt,daylightTarget,nightTarget,care?.lightHours??8)
+    w.oxygen=step?oxygenAfterLamp(w.oxygen,end-remaining*HOUR,dt,daylightTarget,nightTarget,litHours)
       :target+(w.oxygen-target)*Math.exp(-dt/5);
     if(tank.minerals){
       const m=tank.minerals;
@@ -144,7 +145,7 @@ export function ageTankWater(tank,end,load,digesting) {
       // Illuminated submerged plants take it up during the simulated day.
       const darkCO2=1.4+(3+biomass*.9*fed+plants*.55+decay*.7)/(1+agitation+step.bubble*.9);
       const litCO2=Math.max(.55,darkCO2-plants*.95*step.light*lampFactor(tank,from));
-      m.co2=oxygenAfterLamp(m.co2,from,dt,litCO2,darkCO2,care.lightHours);
+      m.co2=oxygenAfterLamp(m.co2,from,dt,litCO2,darkCO2,litHours);
     }
     if(gear){
       gear.clog=bound(gear.clog+clogRate*dt);
@@ -157,7 +158,7 @@ export function ageTankWater(tank,end,load,digesting) {
     const prior=env.waste,growing=rate?Math.min(dt,(100-prior)/rate):dt;
     const wasteHours=prior*dt+rate*growing*(dt-growing/2);
     env.waste=bound(prior+rate*dt);
-    const growth=care?algaeUnderLamp(end-remaining*HOUR,dt,growing,prior,rate,care.lightHours):.19*dt+.009*wasteHours;
+    const growth=care?algaeUnderLamp(end-remaining*HOUR,dt,growing,prior,rate,litHours):.19*dt+.009*wasteHours;
     env.algae=bound(env.algae+growth*lamp*(step?.light??1)/(1+Math.min(8,plantCount)*.08));
     if(step)ageUpkeep(tank.upkeep,dt,step);
     remaining-=dt;

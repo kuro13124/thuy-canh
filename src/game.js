@@ -1,4 +1,4 @@
-import {equipLamp,setLampPower,setLampLevel} from './lighting.js';
+import {equipLamp,setLampPower,setLampLevel,setLampMode} from './lighting.js';
 import {catalog,itemsById} from './catalog.js';
 import {tankCapacity,purchaseIssue,filterIssue,moveIssue,addPurchase,migrateTankEvents} from './tanks.js';
 import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView,stockingPreview} from './ecology.js';
@@ -323,6 +323,7 @@ function applyHistory(history,events,now,rejectFuture,studio) {
       if(event.from!==tank.lighting.active)throw new Error('Đèn đang lắp đã thay đổi. Hãy chọn lại.');
       if(event.setting==='equip')equipLamp(tank,event.value);
       else if(event.setting==='power')setLampPower(tank,event.value);
+      else if(event.setting==='mode')setLampMode(tank,event.value);
       else if(event.setting==='level')setLampLevel(tank,event.value);
       else throw new Error('Thao tác chỉnh đèn không hợp lệ.');
     } else if (event.type==='installFilter') {

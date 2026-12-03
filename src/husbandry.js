@@ -1,6 +1,6 @@
 import {itemsById} from './catalog.js';
 import {fryCount} from './breeding.js';
-import {lightStartHour,lightExposure,lampEnabled} from './lighting.js';
+import {lightStartHour,lightExposure,lampLitAt} from './lighting.js';
 import {feedingAccess} from './fish-welfare.js';
 
 const HOUR=3_600_000;
@@ -101,7 +101,7 @@ export function husbandryView(tank,time=tank?.environment?.cursor) {
   const localHour=((Math.floor(time/HOUR)+7)%DAY+DAY)%DAY;
   const lightEnd=lightStart+care.lightHours;
   return {lightHours:care.lightHours,lightStart,lightEnd,localHour,
-    lightOn:localHour>=lightStart&&localHour<lightEnd&&lampEnabled(tank),
+    lightOn:lampLitAt(tank,time),
     leftovers:Math.round(care.leftovers*10)/10,canSkim:care.leftovers>.01,
     ...(care.lastSpoons===undefined?{}:{lastSpoons:care.lastSpoons,eatenSpoons:care.eatenSpoons,uneatenSpoons:care.lastSpoons-care.eatenSpoons}),
     satiety:population(tank)?Math.round(fullnessAt(care,time)):0,lastPortion:care.lastPortion,
