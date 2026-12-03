@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {sandPatchRadius,sandPourLayer,bedCoordinates} from './studio-hardscape.js';
 import riverMesh from './assets/stone/river.json' with {type:'json'};
 import slateMesh from './assets/stone/slate.json' with {type:'json'};
 import sandColor from './assets/stone/sand-color.webp';
@@ -72,27 +73,43 @@ export function makeRock(id,key=id){
   return group;
 }
 
-export function sandField(t,layout,x,z){
-  const u=(x-t.min.x)/t.size.x,front=t.max.z+t.bow*(1-(2*u-1)**2);
-  const v=(z-t.min.z)/(front-t.min.z);
-  const {soil,dark}=sandMix(layout,u,v);
+function sandHeight(t,u,v,soil){
   const ripple=.85+.22*(1-clamp(v,0,1))+.055*Math.sin(u*21+v*9);
-  return {amount:soil,dark,y:t.min.y+.00035+t.size.y*.042*soil*ripple};
+  return t.min.y+.00035+t.size.y*.042*soil*ripple;
 }
-function sandMix(layout,u,v){
-  let soil=layout.substrate ? .78 : 0,dark=layout.substrate==='sand_dark'?1:0;
-  for(const p of layout.sandPatches||[]){
-    const dx=(u-p.x)/.32,dz=(v-p.z)/.32;
-    const radial=Math.hypot(dx,dz);
-    if(radial>=1.05)continue;
-    const rim=1+.046*Math.sin(7*dx+3*dz)*Math.cos(5*dz-2*dx);
-    const layer=1-THREE.MathUtils.smoothstep(radial/rim,.06,1);
-    if(!layer)continue;
-    const last=THREE.MathUtils.smoothstep(layer,0,.21);
-    dark=THREE.MathUtils.lerp(dark,p.id==='sand_dark'?1:0,last);
-    soil=Math.min(1.6,soil+.82*layer);
+export function sandField(t,layout,x,z){
+  const {x:u,z:v}=bedCoordinates(t,x,z),{soil,dark}=sandMix(layout,u,v);
+  return {amount:soil,dark,y:sandHeight(t,u,v,soil)};
+}
+function addLayer(mix,p,u,v){
+  const layer=patchLayer(p,u,v);
+  if(!layer)return;
+  mix.dark=THREE.MathUtils.lerp(mix.dark,p.id==='sand_dark'?1:0,THREE.MathUtils.smoothstep(layer,0,.1722));
+  // Several scoops in one spot build a higher rounded heap. Successive grains
+  // settle into the growing slope, so piles approach their maximum gradually.
+  if(p.points||mix.soil>1.6)mix.soil+=(6-mix.soil)*(-Math.expm1(-layer/6));
+  else mix.soil=Math.min(1.6,mix.soil+layer);
+}
+function sandMix(layout,u,v,count=layout.sandPatches?.length||0){
+  const mix={soil:layout.substrate ? .78 : 0,dark:layout.substrate==='sand_dark'?1:0};
+  for(let i=0;i<count;i++)addLayer(mix,layout.sandPatches[i],u,v);
+  return mix;
+}
+function patchLayer(p,u,v){
+  if(p.points)return sandPourLayer(p.points,u,v);
+  const dx=(u-p.x)/sandPatchRadius,dz=(v-p.z)/sandPatchRadius,radial=Math.hypot(dx,dz);
+  if(radial>=1.05)return 0;
+  const rim=1+.046*Math.sin(7*dx+3*dz)*Math.cos(5*dz-2*dx);
+  return .82*(1-THREE.MathUtils.smoothstep(radial/rim,.06,1));
+}
+
+// Resolve the topmost visible deposit, including overlapping colours and bare glass.
+export function sandItemAt(layout,u,v){
+  const patches=layout.sandPatches||[];
+  for(let i=patches.length-1;i>=0;i--){
+    if(patchLayer(patches[i],u,v)>=.018)return {pick:patches[i].id,instanceKey:patches[i].key};
   }
-  return {soil,dark};
+  return layout.substrate?{pick:layout.substrate}:null;
 }
 
 export function paintPhotoSand(scenePhoto,layout,project){
@@ -121,6 +138,7 @@ export function paintPhotoSand(scenePhoto,layout,project){
   scenePhoto.append(sheet);
 }
 
+const settledBeds=new WeakMap();
 export function updateSandGeometry(geometry,t,layout,edge){
   const pos=geometry.attributes.position,uv=geometry.attributes.uv;
   if(!geometry.attributes.bedCover){
@@ -130,18 +148,37 @@ export function updateSandGeometry(geometry,t,layout,edge){
     }
   }
   const {bedCover,bedTone}=geometry.attributes;
+  // Pouring updates only the topmost layer. Retain the settled profile under
+  // every vertex, also invalidating it when a previous layer is moved or lifted.
+  const patches=layout.sandPatches||[],last=patches.at(-1),settledCount=Math.max(0,patches.length-1);
+  let base=settledBeds.get(geometry);
+  const rebuild=!base||base.substrate!==layout.substrate||base.patches.length!==settledCount||
+    base.patches.some((part,i)=>part!==patches[i]);
+  if(rebuild){
+    base={substrate:layout.substrate,patches:patches.slice(0,settledCount),soil:new Float32Array(pos.count),dark:new Float32Array(pos.count)};
+    settledBeds.set(geometry,base);
+  }
+  const mix={soil:0,dark:0};let top=t.min.y;
   for(let i=0;i<pos.count;i++){
-    const s=sandField(t,layout,pos.getX(i),pos.getZ(i));
-    bedCover.setX(i,s.amount);bedTone.setX(i,s.dark);
+    const {x:u,z:v}=bedCoordinates(t,pos.getX(i),pos.getZ(i));
+    if(rebuild){
+      const settled=sandMix(layout,u,v,settledCount);
+      base.soil[i]=settled.soil;base.dark[i]=settled.dark;
+    }
+    mix.soil=base.soil[i];mix.dark=base.dark[i];
+    if(last)addLayer(mix,last,u,v);
+    bedCover.setX(i,mix.soil);bedTone.setX(i,mix.dark);
     // The skirt has six vertices per quad, three pinned to the glass bottom.
     if(!edge||i%6===1||i%6>=4){
-      pos.setY(i,s.y);
-      if(edge)uv.setY(i,s.y*2.6);
+      const y=sandHeight(t,u,v,mix.soil);
+      pos.setY(i,y);top=Math.max(top,y);
+      if(edge)uv.setY(i,y*2.6);
     }
   }
   pos.needsUpdate=bedCover.needsUpdate=bedTone.needsUpdate=true;
   if(edge)uv.needsUpdate=true;
   geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  return top;
 }
 export function prepareSandMaterial(mat){
   const previous=mat.onBeforeCompile.bind(mat),key=mat.customProgramCacheKey();

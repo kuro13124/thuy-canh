@@ -10,7 +10,7 @@ import {releaseQuarantineTo} from './fish-welfare.js';
 import {plantArrived,consumeFoodSpoons} from './garden-life.js';
 import {startAdvancedCare,startFullHabitat,isNewHabitatAction,applyAdvancedCare,carePrice,equipmentNames,feedTankPortion,recruitLivebearers} from './advanced-care.js';
 import {studioItem,stockOrder,stockIssue,placementIssue,repositionIssue,setItemPosition,recoverFromTank} from './studio-inventory.js';
-import {installHardscape} from './studio-hardscape.js';
+import {installHardscape,adjustSandPortions,maxSandPortions} from './studio-hardscape.js';
 import {isRoomFurniture,positionFurniture,separateOldSets} from './studio-room-layout.js';
 import {supplyForCare,installStudioSupply} from './studio-supplies.js';
 export {catalog};
@@ -158,7 +158,7 @@ function putInTank(state,item,event,tankTime) {
 
 function emptyHistory(studio) {
   const state=newState();
-  if(studio)Object.assign(state,{balance:studioBalance,inventory:{},stands:{},storedTanks:{}});
+  if(studio)Object.assign(state,{balance:studioBalance,inventory:{},sandRemainders:{},stands:{},storedTanks:{}});
   return {state,totals:new Map(),seen:new Set(),separateFurniture:false,latestDay:'',ecologyClock:null};
 }
 
@@ -210,7 +210,7 @@ function applyHistory(history,events,now,rejectFuture,studio) {
         }
       }
       else if(item.kind==='supply')installStudioSupply(state.tanks[event.tankId],item,opts,tankTime);
-      else if(hardscape)installHardscape(state.tanks[event.tankId],item,event.position,opts.coverage);
+      else if(hardscape)installHardscape(state.tanks[event.tankId],item,event.position,opts);
       else if(item.kind==='tank'){
         if(Object.hasOwn(state.storedTanks,id)){
           state.tanks[id]=state.storedTanks[id];delete state.storedTanks[id];state.activeTankId=id;
@@ -225,8 +225,11 @@ function applyHistory(history,events,now,rejectFuture,studio) {
       }else if(item.kind!=='stand')putInTank(state,item,{...opts,tankId:event.tankId},tankTime);
       if(isRoomFurniture(id)&&separateFurniture)positionFurniture(state,id,event.position);
       else if(!hardscape)setItemPosition(state.tanks[event.tankId],id,event.position??(item.kind==='plant'?{x:.5,z:.5}:null));
-      state.inventory[id]-=quantity;
-      if(state.inventory[id]===0)delete state.inventory[id];
+      if(opts.coverage==='pour')adjustSandPortions(state,id,-opts.points.length);
+      else{
+        state.inventory[id]-=quantity;
+        if(state.inventory[id]===0)delete state.inventory[id];
+      }
     }else if(event.type==='repositionItem'){
       if(!studio)throw new Error('Chỉ bố trí vật phẩm trong Thủy Cảnh.');
       const issue=repositionIssue(state,event.itemId,event.tankId,event.position,!separateFurniture);if(issue)throw new Error(issue);
@@ -787,6 +790,10 @@ export function createGameStore({
       return studio?placementIssue(getState(),id,tankId,options,position):'Kho đồ chỉ dùng trong Thủy Cảnh.';
     },
     placeFromInventory(id,tankId,position,options={},requestId){
+      // Capture the editor's stroke before the inventory write waits for its lock.
+      if(Array.isArray(options?.points)&&options.points.length<=maxSandPortions){
+        options={...options,points:options.points.map(p=>p&&typeof p==='object'&&!Array.isArray(p)?{...p}:p)};
+      }
       return change(requestId,state=>{
         if(!studio)throw new Error('Kho đồ chỉ dùng trong Thủy Cảnh.');
         const issue=placementIssue(state,id,tankId,options,position,false);if(issue)throw new Error(issue);

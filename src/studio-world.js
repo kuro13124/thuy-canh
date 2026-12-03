@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import {mountAquarium,createRoomStage,createStudioModel,releaseStudioResources} from './aquarium.js';
 import {bindRoomGestures} from './studio-world-gestures.js';
 import {mountRoomJoystick} from './room-joystick.js';
-import {sandField} from './hardscape.js';
+import {sandField,sandItemAt} from './hardscape.js';
+import {bedCoordinates} from './studio-hardscape.js';
+import {pickSandBed,sandPourTool} from './studio-sand-tool.js';
 import {studioRoomScene} from './studio-room-scene.js';
 import {studioItem} from './studio-inventory.js';
 import {ROOM_WIDTH,ROOM_DEPTH,roomFootprints} from './studio-room-layout.js';
@@ -44,7 +46,7 @@ export function mountStudioRoom(container,options){
   host.style.cssText='position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#d1ccc0;';
   container.append(host);
   let stage=null,navigation=null,state=options.state,active=true,paused=false,ready=false,failed=false;
-  let fixtures=new Map(),preview=null,failedAsset=null,errorNote=null;
+  let fixtures=new Map(),preview=null,failedAsset=null,errorNote=null,sandTool=null;
   const objects=new Map();
   function fault(reason,entry=null){
     if(!active||entry&&objects.get(entry.id)!==entry)return;
@@ -60,7 +62,7 @@ export function mountStudioRoom(container,options){
   catch(e){
     fault(e);
     const noop=()=>{};
-    return {setState:noop,setPreview:noop,pickPlacement:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
+    return {setState:noop,setPreview:noop,pickPlacement:()=>null,grabSandBag:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
   }
   const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH});
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
@@ -72,7 +74,7 @@ export function mountStudioRoom(container,options){
     onZoomChange:value=>(activeOptions.onZoomChange??options.onZoomChange)?.(value)
   });
   const joystick=mountRoomJoystick(host,navigation);
-  const pointer=new THREE.Vector2(),raycaster=new THREE.Raycaster();
+  const pointer=new THREE.Vector2(),raycaster=new THREE.Raycaster(),bedCaster=new THREE.Raycaster();
   function notifyReady(){
     if(ready||loadingPreview||failed||!active||[...objects.values()].some(entry=>!entry.loaded))return;
     const token=session;
@@ -139,6 +141,17 @@ export function mountStudioRoom(container,options){
   function paintMarker(){
     marker.group.visible=false;
     if(!editItem||!preview)return;
+    if(!editing.moving&&editItem.kind==='substrate'&&preview.coverage==='pour'){
+      const piece=fixtures.get(editing.tankId),inner=objects.get(editing.tankId)?.interior;
+      if(!piece||!inner||!preview.position)return;
+      if(!sandTool){
+        sandTool=sandPourTool(editItem.id==='sand_dark');stage.scene.add(sandTool.group);
+      }
+      sandTool.group.position.copy(worldPoint(piece.position,piece.height));
+      sandTool.group.rotation.y=piece.rotation;
+      sandTool.aim(inner,preview.position,preview,(x,z)=>inner.terrain?sandField(inner,inner.terrain,x,z).y:inner.floor);
+      return;
+    }
     if(furnitureEdit){
       const piece=fixtures.get(editItem.id);if(!piece)return;
       const {width,depth,offsetZ}=dimensions(piece.id);
@@ -193,12 +206,24 @@ export function mountStudioRoom(container,options){
   }
   function focusPreview(){
     const targetId=editing?(furnitureEdit?editing.itemId:editing.tankId):state.activeTankId;
-    navigation.aim(fixtures.get(targetId),targetId,!!editing&&!furnitureEdit);
+    const pouring=editItem?.kind==='substrate'&&preview?.coverage==='pour';
+    navigation.aim(fixtures.get(targetId),targetId,!!editing&&!furnitureEdit,pouring?dimensions(targetId).height*.39:0);
   }
   function setRay(cx,cy){
     const r=stage.canvas.getBoundingClientRect();if(!r.width||!r.height)return false;
     pointer.set((cx-r.left)/r.width*2-1,1-(cy-r.top)/r.height*2);
     stage.camera.updateMatrixWorld();raycaster.setFromCamera(pointer,stage.camera);return true;
+  }
+  function grabSandBag(cx,cy){
+    if(!sandTool||!preview?.position||!setRay(cx,cy))return null;
+    sandTool.group.updateWorldMatrix(true,true);
+    if(!raycaster.intersectObject(sandTool.pouch,false).length)return null;
+    const piece=fixtures.get(editing.tankId),entry=objects.get(editing.tankId);
+    const floor=interiorAnchor(entry,preview.position);if(!piece||!floor)return null;
+    floor.y-=.0025; // Project the bed itself, below the placement outline.
+    const screen=floor.applyMatrix4(poseMatrix(piece)).project(stage.camera);
+    const r=stage.canvas.getBoundingClientRect();
+    return {dx:r.left+(screen.x+1)*.5*r.width-cx,dy:r.top+(1-screen.y)*.5*r.height-cy};
   }
   function pickPlacement(cx,cy){
     if(!editing||failed||!setRay(cx,cy))return null;
@@ -224,6 +249,7 @@ export function mountStudioRoom(container,options){
     const piece=fixtures.get(editing.tankId),entry=objects.get(editing.tankId),t=entry?.interior;
     if(!piece||!t)return null;
     const localRay=ray.clone().applyMatrix4(poseMatrix(piece).invert());
+    if(editItem.kind==='substrate'&&preview?.coverage==='pour')return pickSandBed(localRay,t,bedCaster);
     const rim=editItem.kind==='lamp'||editItem.kind==='filter';
     const plane=new THREE.Plane(vec(0,1,0),-(rim?t.max.y:t.floor));
     const hit=localRay.intersectPlane(plane,vec());if(!hit)return null;
@@ -241,12 +267,21 @@ export function mountStudioRoom(container,options){
     try{
       const roots=[...objects.values()].map(e=>e.group);
       const hits=raycaster.intersectObjects(roots,true);let glass=null;
-      for(const {object,face} of hits){
+      for(const {object,face,point} of hits){
+        if(!object.visible)continue;
         const material=Array.isArray(object.material)?object.material[face?.materialIndex??0]:object.material;
-        let picked=null,roomId=null;
+        let picked=null,roomId=null,visible=true;
         for(let n=object;n;n=n.parent){
+          if(!n.visible){visible=false;break;}
           if(n.userData.pick&&!picked)picked=n.userData;
           if(n.userData.roomId)roomId=n.userData.roomId;
+        }
+        if(!visible)continue;
+        if(roomId&&object.userData.sandBed){
+          const entry=objects.get(roomId),piece=fixtures.get(roomId);
+          const local=point.clone().applyMatrix4(poseMatrix(piece).invert());
+          const uv=bedCoordinates(entry.interior,local.x,local.z);
+          picked=sandItemAt(entry.interior.terrain,uv.x,uv.z);
         }
         if(!roomId||!picked)continue;
         if(material?.transparent&&material.opacity<.35){glass??={picked,roomId};continue;}
@@ -260,7 +295,7 @@ export function mountStudioRoom(container,options){
     if(state.tanks?.[id]&&id!==state.activeTankId){options.onSelectTank?.(id);return;}
     if(picked.pick==='nursery')options.onFryClick?.();
     else if(studioItem(picked.pick)?.kind==='fish')options.onFishClick?.(picked.pick,picked.index,state.tanks[id]?.ecology?.breeding?.sexes?.[picked.index]);
-    else options.onItemClick?.(picked.pick);
+    else options.onItemClick?.(picked.pick,picked.instanceKey);
   }
   function walkToScreen(cx,cy){
     if(!setRay(cx,cy))return false;
@@ -274,14 +309,20 @@ export function mountStudioRoom(container,options){
     navigation.walk(dx*metres,-dy*metres);
   }
   function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,zoomBy:navigation.zoomBy,interrupt:navigation.stopDestination,
-    tap(cx,cy){if(!selectAt(cx,cy))walkToScreen(cx,cy);}});}
+    tap(cx,cy){if(!selectAt(cx,cy)){options.onClearItem?.();walkToScreen(cx,cy);}}});}
   let unbind=editing?null:homeGestures();
   stage.animate(dt=>{
     if(paused||failed)return;
     navigation.step(dt);for(const e of objects.values())e.step?.(dt);
-    if(editing&&preview&&!marker.group.visible)paintMarker();
+    if(editing&&preview&&!marker.group.visible&&!sandTool)paintMarker();
+    sandTool?.step(dt);
   });
+  function returnSandTool(){
+    if(!sandTool)return;
+    sandTool.group.removeFromParent();releaseStudioResources(sandTool.group);sandTool=null;
+  }
   function configure(next){
+    returnSandTool();
     activeOptions=next;
     session++;ready=false;editing=next.editing;onReady=next.onReady;onError=next.onError;
     editItem=editing&&studioItem(editing.itemId);furnitureEdit=!!dimensions(editItem?.id);
@@ -311,17 +352,20 @@ export function mountStudioRoom(container,options){
     setPreview(next){
       if(!active||failed)return;
       const old=preview;preview=next;
+      if(sandTool&&next?.coverage!=='pour')returnSandTool();
       if(!furnitureEdit&&old&&next){
         const entry=objects.get(editing?.tankId);
         if(entry?.edit===editing){
-          if(old.coverage!==next.coverage||old.position?.x!==next.position?.x||old.position?.z!==next.position?.z){
+          const pouring=old.coverage==='pour'&&next.coverage==='pour';
+          if(old.coverage!==next.coverage||(pouring?old.points!==next.points:
+            old.position?.x!==next.position?.x||old.position?.z!==next.position?.z)){
             entry.view.movePreview(tankVisualData(entry.source,editing,next),editItem.kind,editing.key||editItem.id);
           }
           entry.appliedPreview=next;paintMarker();stage.invalidate();return;
         }
       }
       sync();
-    },pickPlacement,focusPreview,
+    },pickPlacement,grabSandBag,focusPreview,
     panWalk,walkToScreen,getPose:navigation.getPose,setPose:restorePose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
     getZoom:navigation.getZoom,setZoom:navigation.setZoom,zoomBy:navigation.zoomBy,zoom:navigation.zoom,
     resetView(){if(editing)focusPreview();else navigation.reset();}};

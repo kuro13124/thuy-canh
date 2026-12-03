@@ -1,5 +1,5 @@
 import {studioItem} from './studio-inventory.js';
-import {nextHardscapeKey} from './studio-hardscape.js';
+import {nextHardscapeKey,moveSandPatch,sandPourCenter} from './studio-hardscape.js';
 
 export function furnitureLayout(state,editing,preview){
   const fixtures=new Map();
@@ -32,7 +32,13 @@ export function tankVisualData(tank,editing,preview){
   };
   if(item.kind==='rock')addPart('rocks');
   if(item.kind==='substrate'){
-    if(preview.coverage==='full')layout.substrate=item.id;
+    if(editing.moving)layout.sandPatches=(layout.sandPatches||[]).map(p=>p.key===key?moveSandPatch(p,pos):p);
+    else if(preview.coverage==='pour'){
+      const points=preview.points;
+      if(points?.length)layout.sandPatches=[...(layout.sandPatches||[]),{
+        id:item.id,key:nextHardscapeKey(tank,item.kind),...sandPourCenter(points),points
+      }];
+    }else if(preview.coverage==='full')layout.substrate=item.id;
     else addPart('sandPatches');
   }
   if(item.kind==='plant'&&!editing.moving){

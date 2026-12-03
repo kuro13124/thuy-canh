@@ -14,7 +14,7 @@ export function bindRoomGestures(host,{look,panWalk,zoomBy,tap,dragPlacement,end
     points.set(e.pointerId,{x:e.clientX,y:e.clientY});interrupt?.();
     if(points.size===1){
       single={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false,mode:mode()};
-      multiple=false;if(single.mode==='place')beginPlacement?.();
+      multiple=false;if(single.mode==='place')beginPlacement?.(e.clientX,e.clientY);
       (host.matches('canvas')?host:host.querySelector('canvas'))?.focus({preventScroll:true});
     }else{
       if(!multiple){startMulti?.();multiple=true;}

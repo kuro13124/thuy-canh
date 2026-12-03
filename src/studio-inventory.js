@@ -4,7 +4,8 @@ import {isRoomFurniture,roomPlacementIssue,roomSuggestedPoint,recoverFurniture} 
 import {purchaseIssue,stockingIssue,tankCapacity} from './tanks.js';
 import {isLivebearer} from './breeding.js';
 import {studioSuppliesById,installStudioSupply} from './studio-supplies.js';
-import {hardscapeById,hardscapeInstance,leavesRootsBare,needsSubstrate,sandAt} from './studio-hardscape.js';
+import {hardscapeById,hardscapeInstance,leavesRootsBare,needsSubstrate,sandAt,moveSandPatch,
+  maxSandPortions,availableSandPortions,adjustSandPortions} from './studio-hardscape.js';
 
 const store=Object.freeze({...itemsById,...studioStandsById,...studioSuppliesById,...hardscapeById});
 export const studioItem=id=>typeof id==='string'&&Object.hasOwn(store,id)?store[id]:null;
@@ -40,7 +41,7 @@ export function placementIssue(state,id,target,options={},position,preview=true,
   const item=studioItem(id);
   if(!item||!(state.inventory[id]>0))return 'Vật phẩm không còn trong kho.';
   if(!options||typeof options!=='object'||Array.isArray(options))return 'Tùy chọn bố trí không hợp lệ.';
-  const allowed=item.kind==='fish'?['sex','inBag','quarantine','expectedRisks','quantity']:item.kind==='media'?['filterId']:item.action==='insertRootTab'?['patchKey']:item.action==='buyFood'?['quantity']:item.kind==='substrate'?['coverage']:[];
+  const allowed=item.kind==='fish'?['sex','inBag','quarantine','expectedRisks','quantity']:item.kind==='media'?['filterId']:item.action==='insertRootTab'?['patchKey']:item.action==='buyFood'?['quantity']:item.kind==='substrate'?['coverage','points']:[];
   if(Object.keys(options).some(key=>!allowed.includes(key)))return 'Tùy chọn không thuộc vật phẩm này.';
   if(isRoomFurniture(id)&&!legacyRoom){
     if(target!==id||Object.hasOwn(state.tanks,id)||Object.hasOwn(state.stands,id))return 'Chọn vật phẩm trong kho muốn đặt.';
@@ -53,7 +54,16 @@ export function placementIssue(state,id,target,options={},position,preview=true,
   const tank=state.tanks[target];
   if(item.kind==='substrate'){
     const coverage=options.coverage??'patch';
-    if(!['patch','full'].includes(coverage))return 'Chọn cách trải nền.';
+    if(coverage==='pour'){
+      if(position!=null)return 'Vị trí rải cát được xác định theo đường rải.';
+      const points=options.points;
+      if(!Array.isArray(points)||!points.length)return 'Hãy rải một ít cát xuống đáy hồ.';
+      if(points.length>availableSandPortions(state,id))return 'Bịch này không còn đủ cát.';
+      for(const point of points)if(!validPosition(point))return 'Chỉ rải cát trong đáy hồ.';
+      return '';
+    }
+    if(!['patch','full'].includes(coverage)||Object.hasOwn(options,'points'))return 'Chọn cách trải nền.';
+    if(state.inventory[id]===1&&availableSandPortions(state,id)<maxSandPortions)return 'Bịch đã mở còn ít cát. Hãy rải bằng tay hoặc mua thêm một bịch nguyên.';
     if(coverage==='full')return tank.substrate?'Hãy thu lớp nền cũ trước khi trải lại.':'';
   }
   if(item.kind==='rock'||item.kind==='substrate')return position||preview?'':'Chạm vị trí muốn đặt trong hồ.';
@@ -107,7 +117,11 @@ export function repositionIssue(state,id,target,position,legacyRoom=false) {
   const tank=state.tanks[target];
   const part=hardscapeInstance(tank,id);
   if(part){
-    if(hardscapeById[part.id].kind==='substrate'&&leavesRootsBare(tank,tank.sandPatches.map(p=>p===part?position:p),tank.substrate))return 'Hãy chuyển cây đang cắm rễ trên mảng cát này trước.';
+    if(hardscapeById[part.id].kind==='substrate'){
+      const moved=moveSandPatch(part,position);
+      if(moved.points?.some(p=>!validPosition(p)))return 'Giữ toàn bộ đường rải cát trong đáy hồ.';
+      if(leavesRootsBare(tank,tank.sandPatches.map(p=>p===part?moved:p),tank.substrate))return 'Hãy chuyển cây đang cắm rễ trên mảng cát này trước.';
+    }
     return '';
   }
   if(!canPositionItem(id))return 'Vật phẩm không thể di chuyển ở vị trí này.';
@@ -120,7 +134,7 @@ export function setItemPosition(tank,id,position) {
   if(id===tank.id)tank.roomPosition=position?{x:position.x,z:position.z}:{x:.5,z:.5};
   else if(position!=null){
     const part=hardscapeInstance(tank,id);
-    if(part){part.x=position.x;part.z=position.z;}
+    if(part)Object.assign(part,moveSandPatch(part,position));
     else tank.positions[id]={x:position.x,z:position.z};
   }
 }
@@ -159,5 +173,6 @@ export function recoverFromTank(state,id,target) {
     delete tank.filters[id];delete tank.environment.water.gear[id];
   }else throw new Error('Vật phẩm không có trong hồ hoặc không thể thu lại.');
   delete tank.positions[id];
-  state.inventory[product]=(state.inventory[product]||0)+1;
+  if(part?.points)adjustSandPortions(state,product,part.points.length);
+  else state.inventory[product]=(state.inventory[product]||0)+1;
 }

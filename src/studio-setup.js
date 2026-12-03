@@ -1,7 +1,8 @@
 import './studio-setup.css';
 import {icon} from './icons.js';
 import {studioItem,canPositionItem,maxStudioQuantity,placementIssue,repositionIssue} from './studio-inventory.js';
-import {hardscapeInstance} from './studio-hardscape.js';
+import {hardscapeInstance,availableSandPortions,maxSandPortions} from './studio-hardscape.js';
+import {sandPourDraft} from './sand-pour-draft.js';
 import {roomRecoveryIssue,roomSuggestedPoint,standSupportsTank,tankOnStand} from './studio-room-layout.js';
 import {mountStudioRoom} from './studio-world.js';
 import {bindRoomGestures} from './studio-world-gestures.js';
@@ -16,7 +17,11 @@ const isFurniture=item=>item?.kind==='tank'||item?.kind==='stand';
 const fixedFixtures=new Set(['supply_heater','supply_skimmer','supply_airpump','supply_cave']);
 const spatial=item=>canPositionItem(item.id)||item.kind==='filter'||item.kind==='media'||fixedFixtures.has(item.id);
 const stockKinds={tank:'Hồ cá',stand:'Kệ đỡ',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Máy lọc',media:'Vật liệu lọc',lamp:'Đèn',rock:'Đá trang trí',substrate:'Nền cát',supply:'Vật tư'};
-export const itemType=item=>item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
+export function itemType(item,state){
+  const partial=state?.sandRemainders?.[item.id];
+  if(item.kind==='substrate'&&partial)return 'Bịch đang mở còn '+Math.round(partial/maxSandPortions*100)+'%';
+  return item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
+}
 const clamp=n=>Math.min(1,Math.max(0,n));
 const thumb=(item,img)=>item.kind==='supply'&&item.action!=='buyFood'?'<span class="setup-supply-icon">'+icon(symbol(item),26)+'</span>':'<img src="'+img(item.id)+'" alt="">';
 
@@ -36,7 +41,7 @@ export function installedItems(state,room){
   if(!room)return rows;
   if(room.substrate)add(room.substrate,'Nền phủ toàn bộ đáy',false,true);
   for(const [pieces,label] of [[room.sandPatches,'Mảng cát'],[room.rocks,'Viên đá']]){
-    for(const [index,part] of (pieces||[]).entries())add(part.id,label+' '+(index+1),true,true,part.key);
+    for(const [index,part] of (pieces||[]).entries())add(part.id,(part.points?'Cát rải tay':label)+' '+(index+1),true,true,part.key);
   }
   for(const id of room.plants)add(id,'Cây trong hồ',true,true);
   for(const [id,matrix] of Object.entries(room.filters)){
@@ -63,7 +68,7 @@ export function setupPage(state,picker,img,section){
   const placed=installedItems(state,room);
   const rows=stored?inventory.map(([id,n])=>{
     const item=studioItem(id);
-    return '<button type="button" class="studio-species setup-stock-item" data-act="studio-setup" data-id="'+id+'"><i class="setup-thumb">'+thumb(item,img)+'</i><span><b>'+item.name+'</b><small>'+itemType(item)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+n+'">×'+numbers.format(n)+'</span>'+icon('ChevronRight',15)+'</button>';
+    return '<button type="button" class="studio-species setup-stock-item" data-act="studio-setup" data-id="'+id+'"><i class="setup-thumb">'+thumb(item,img)+'</i><span><b>'+item.name+'</b><small>'+itemType(item,state)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+n+'">×'+numbers.format(n)+'</span>'+icon('ChevronRight',15)+'</button>';
   }):placed.map(({item,key,info,move,recover})=>{
     const attrs=' data-id="'+item.id+'" data-key="'+key+'"';
     const recoveryIssue=isFurniture(item)?roomRecoveryIssue(state,item.id):'';
@@ -92,8 +97,8 @@ function viewportMarkup(item,header,stock,fields,commitButton){
     <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
       <div class="placement-status" aria-live="polite"><span>Đang mở phòng 3D…</span></div>
     </div>
-    <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button>${zoomControl()}</div>
-    <aside class="room-edit-controls" aria-label="Điều chỉnh vật đang đặt">
+    <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button>${zoomControl()}<button type="button" class="room-edit-stock panel-switch" data-room-panel aria-controls="placement-controls" aria-expanded="true" aria-label="Thu gọn bảng chỉnh" title="Thu gọn bảng chỉnh">${icon('SlidersHorizontal',17)}<span>Bảng chỉnh</span></button></div>
+    <aside class="room-edit-controls" id="placement-controls" aria-label="Điều chỉnh vật đang đặt">
       <div class="edit-panel-scroll">${header}
         <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
           ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon('MousePointer2',15)} Đặt vị trí</button>`:''}
@@ -138,7 +143,8 @@ function optionFields(item,state,room,sexSelect){
     const filter=studioItem(room?.filterId);
     return '<label class="setup-field">Bộ lọc nhận Matrix<select id="setup-filter">'+(filter?'<option value="'+filter.id+'">'+filter.name+' · '+room.filters[filter.id]+'/'+filter.mediaSlots+' ngăn đã dùng</option>':'<option value="">Chưa lắp bộ lọc</option>')+'</select></label>';
   }
-  if(item.kind==='substrate')return '<label class="setup-field">Cách trải cát<select id="setup-coverage"><option value="patch">Đổ một mảng tại vị trí chọn</option><option value="full">Trải toàn bộ đáy hồ</option></select></label>';
+  if(item.kind==='substrate')return '<label class="setup-field">Cách trải cát<select id="setup-coverage"><option value="pour">Rải bằng tay</option><option value="patch">Đổ một mảng</option><option value="full">Phủ cả đáy</option></select></label>'+
+    '<div class="sand-bag-tools" hidden><label>Bịch cát <output data-bag-level></output><progress aria-label="Cát còn trong bịch" max="'+maxSandPortions+'"></progress></label><button type="button" data-sand-undo>Hoàn tác nét rải</button></div>';
   return '';
 }
 function actionLabel(item,moving){
@@ -184,15 +190,19 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     }
     if(ui.filter?.value)result.filterId=ui.filter.value;
     if(ui.patch?.value)result.patchKey=ui.patch.value;
-    if(ui.coverage)result.coverage=ui.coverage.value;
+    if(ui.coverage){
+      result.coverage=ui.coverage.value;
+      if(result.coverage==='pour')result.points=session.bag.points;
+    }
     return result;
   }
   function placementPoint(opts){
-    if(!canPositionItem(session.item.id)||opts.coverage==='full')return null;
+    if(!canPositionItem(session.item.id)||opts.coverage==='full'||opts.coverage==='pour')return null;
     return session.position;
   }
   function releaseWorld(remember=true){
     ++worldTicket;
+    stopPour();
     const pose=remember&&world&&isFurniture(session?.item)&&session.ready?world.getPose():null;
     unbindGestures?.();unbindGestures=null;
     panelSize?.disconnect();panelSize=null;
@@ -230,6 +240,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const {item,mode,miss}=session;
     if(opts.coverage==='full')return 'Cát sẽ phủ toàn bộ đáy hồ.';
     if(mode==='look')return 'Vuốt để nhìn quanh. Chạm sàn để đi tới.';
+    if(opts.coverage==='pour')return miss?'Đưa miệng bịch vào phần đáy hồ đang nhìn thấy.':'Cầm bịch hoặc nhấn giữ trên đáy hồ để đổ. Kéo để rải thành đường, nhấc tay để ngừng.';
     if(miss)return isFurniture(item)?'Chạm vào phần sàn hoặc mặt kệ đang nhìn thấy.':'Chạm vào vị trí bên trong hồ đang chọn.';
     if(item.kind==='tank'&&session.position.standId)return 'Hồ đang nằm giữa mặt kệ. Chạm xuống sàn để dời hồ.';
     if(isFurniture(item))return (item.kind==='tank'?'Chạm sàn hoặc kệ để đặt hồ.':'Kéo trên sàn để đặt kệ.')+' Xoay bằng hai ngón.';
@@ -260,10 +271,39 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   function queueRefresh(){
     if(frame===null)frame=requestAnimationFrame(()=>{frame=null;refreshValidation();});
   }
+  let pourTimer=null,gripOffset=null;
+  function pouringMode(){return session?.opts?.coverage==='pour'&&session.mode==='place';}
+  function pourAt(cx,cy,begin=false){
+    if(!session?.ready||session.committing||!pouringMode())return;
+    if(begin){
+      stopPour();
+      gripOffset=world.grabSandBag?.(cx,cy);
+    }
+    const hit=world.pickPlacement(cx+(gripOffset?.dx??0),cy+(gripOffset?.dy??0));
+    session.miss=!hit;
+    if(hit)pointAt(hit);
+    if(begin){
+      session.bag.begin(hit);
+      pourTimer=setInterval(()=>{
+        if(!session?.ready||!pouringMode()||session.committing){stopPour();return;}
+        if(session.bag.flowing){session.bag.tick();queueRefresh();}
+      },140);
+    }else session.bag.move(hit);
+    queueRefresh();
+  }
+  function stopPour(cancel=false){
+    clearInterval(pourTimer);pourTimer=null;
+    gripOffset=null;
+    session?.bag?.end(cancel);
+  }
   function refreshValidation(){
     if(!isOpen()||session.committing)return '';
     if(frame!==null){cancelAnimationFrame(frame);frame=null;}
-    const state=getState(),{item,target,opts,ui}=session;
+    const state=getState(),{item,target,ui}=session;
+    if(session.opts.coverage==='pour'&&session.opts.points!==session.bag.points){
+      session.opts={...session.opts,points:session.bag.points};
+    }
+    const {opts}=session;
     if(world&&worldState!==state){world.setState(state);worldState=state;}
     if(pendingPoint){
       const hit=world?.pickPlacement(pendingPoint.x,pendingPoint.y);
@@ -277,11 +317,15 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       session.validation={state,position,opts,issue};
     }
     const {issue}=session.validation;
+    const handPour=opts.coverage==='pour',emptyPour=handPour&&!opts.points.length;
+    const flowing=handPour&&session.bag.flowing;
+    const portionsLeft=handPour?Math.max(0,availableSandPortions(state,item.id)-opts.points.length):undefined;
     if(ui.view){
       const previous=session.preview,supportId=position.standId||null,rotation=position.rotation||0;
       if(world&&(!previous||previous.position.x!==position.x||previous.position.z!==position.z||
-        previous.supportId!==supportId||previous.rotation!==rotation||previous.coverage!==opts.coverage||previous.valid!==!issue)){
-        session.preview={position:{x:position.x,z:position.z},supportId,rotation,coverage:opts.coverage,valid:!issue};
+        previous.supportId!==supportId||previous.rotation!==rotation||previous.coverage!==opts.coverage||
+        previous.points!==opts.points||previous.portionsLeft!==portionsLeft||previous.pouring!==flowing||previous.valid!==!issue)){
+        session.preview={position:{x:position.x,z:position.z},supportId,rotation,coverage:opts.coverage,valid:!issue,points:opts.points,pouring:flowing,portionsLeft};
         world.setPreview(session.preview);
       }
       const full=opts.coverage==='full';
@@ -292,13 +336,26 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         ui.view.dataset.mode=session.mode;
       }
       setText(ui.hint,hintText(opts));
+      if(ui.coverage){
+        const tools=ui.coverage.closest('.setup-fields').querySelector('.sand-bag-tools');
+        tools.hidden=!handPour;
+        if(handPour){
+          tools.querySelector('progress').value=portionsLeft;
+          setText(tools.querySelector('output'),Math.round(100*portionsLeft/maxSandPortions)+'%');
+          tools.querySelector('button').disabled=!session.bag.canUndo;
+          setText(ui.place,'Rải cát');
+          setText(ui.submit,'Lưu cát đã rải');
+        }else{
+          setText(ui.place,'Đặt vị trí');setText(ui.submit,'Trải cát');
+        }
+      }
       if(ui.angle)setText(ui.angle,'Góc '+(Math.round(rotateTo(rotation)*180/Math.PI)%360)+'°');
       updateSupport(state,item,supportId);
     }
     const riskHTML=opts.quarantine?'':session.riskHTML;
     if(ui.risk&&riskHTML!==session.renderedRisk){ui.risk.innerHTML=riskHTML;session.renderedRisk=riskHTML;}
-    setText(ui.error,issue);
-    const disabled=!!issue||!!ui.view&&!session.ready;
+    setText(ui.error,emptyPour&&state.inventory?.[item.id]>0&&state.tanks[target]?'':issue);
+    const disabled=!!issue||emptyPour||!!ui.view&&!session.ready;
     if(ui.submit.disabled!==disabled)ui.submit.disabled=disabled;
     return issue;
   }
@@ -321,7 +378,8 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       worldState=getState();
       const issue=refreshValidation(),{position,opts}=session;
       session.preview={position:{x:position.x,z:position.z},supportId:position.standId||null,
-        rotation:position.rotation||0,coverage:opts.coverage,valid:!issue};
+        rotation:position.rotation||0,coverage:opts.coverage,valid:!issue,points:opts.points,pouring:false,
+        portionsLeft:opts.coverage==='pour'?Math.max(0,availableSandPortions(worldState,item.id)-opts.points.length):undefined};
       const worldOptions={...getZoomOptions?.(),state:worldState,preview:session.preview,pose:isFurniture(item)?getRoomPose?.():undefined,
         editing:{itemId:item.id,tankId:target,key,moving},onError,
         onReady:()=>queueMicrotask(()=>{if(valid()){session.ready=true;find('.placement-status').hidden=true;refreshValidation();}})};
@@ -338,13 +396,14 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       let firstPoint=null,dragged=false;
       function undoDrag(){
         pendingPoint=null;
+        if(pouringMode()){stopPour(true);queueRefresh();return;}
         if(dragged&&firstPoint){session.position=firstPoint;session.miss=false;queueRefresh();}
         dragged=false;
       }
       unbindGestures=bindRoomGestures(container,{
         mode:()=>session?.mode||'look',
         interrupt:()=>world?.walk(0,0),
-        beginPlacement:()=>{firstPoint=session.position;dragged=false;},
+        beginPlacement:(cx,cy)=>{firstPoint=session.position;dragged=false;if(pouringMode())pourAt(cx,cy,true);},
         startMulti:undoDrag,cancelPlacement:undoDrag,
         look:(dx,dy)=>world?.look(dx,dy),
         panWalk:(dx,dy)=>world?.panWalk(dx,dy),
@@ -352,11 +411,13 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         tap:(cx,cy,mode)=>{
           if(!session?.ready||session.committing)return;
           if(mode==='look')world.walkToScreen(cx,cy);
+          else if(pouringMode()){stopPour();refreshValidation();}
           else {pendingPoint={x:cx,y:cy};refreshValidation();}
         },
-        dragPlacement:(x,y)=>{if(session?.ready&&!session.committing){dragged=true;pendingPoint={x,y};queueRefresh();}},
+        dragPlacement:(x,y)=>{if(session?.ready&&!session.committing){if(pouringMode()){pourAt(x,y);return;}dragged=true;pendingPoint={x,y};queueRefresh();}},
         endPlacement:(x,y,changed)=>{
           if(!session?.ready||session.committing)return;
+          if(pouringMode()){if(changed)pourAt(x,y);stopPour();refreshValidation();return;}
           if(changed)pendingPoint={x,y};
           if(pendingPoint)refreshValidation();
         },
@@ -385,6 +446,10 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const showWorld=spatial(item)&&(furnishing||!!tank);
     const entered=document.body.classList.contains('room-entered'),immersiveEdit=entered&&showWorld;
     session={item,target,key,moving,position,risks,entered,riskHTML:riskBox(risks),mode:canPositionItem(id)?'place':'look',ready:false,miss:false};
+    if(item.kind==='substrate'&&!moving){
+      session.bag=sandPourDraft(()=>availableSandPortions(getState(),id));
+      session.pourId=globalThis.crypto?.randomUUID?.()??('sand-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+    }
     const where=furnishing?'Phòng nuôi cá':tank?studioItem(tank.id).name:'Chưa đặt hồ';
     session.supportChoices=item.kind==='tank'?supportChoices(state,item):'';
     session.supportState=state;
@@ -421,21 +486,35 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     queueRefresh();
   }
   window.addEventListener('blur',stop);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();stopPour();}});
   dialog.addEventListener('click',event=>{
     if(!isOpen()||session.committing)return;
     const button=event.target.closest('button');
     if(!button)return;
+    if(button.hasAttribute('data-room-panel')){
+      const panel=find('#placement-controls');
+      panel.hidden=!panel.hidden;
+      button.setAttribute('aria-expanded',String(!panel.hidden));
+      button.title=panel.hidden?'Mở bảng chỉnh':'Thu gọn bảng chỉnh';
+      button.setAttribute('aria-label',button.title);
+      return;
+    }
+    if(button.hasAttribute('data-sand-undo')&&session.bag){stopPour();session.bag.undo();refreshValidation();return;}
     if(button.hasAttribute('data-room-retry')){startWorld();return;}
     if(!world)return;
     if(button.hasAttribute('data-room-focus'))world.focusPreview();
-    if(button.dataset.roomMode){pendingPoint=null;world.walk(0,0);session.mode=button.dataset.roomMode;session.miss=false;refreshValidation();}
+    if(button.dataset.roomMode){stopPour();pendingPoint=null;world.walk(0,0);session.mode=button.dataset.roomMode;session.miss=false;refreshValidation();}
   });
   dialog.addEventListener('keydown',event=>{
     if(!isOpen()||!world||!session.ready||session.committing||!event.target.closest('.placement-canvas'))return;
     if(walkKeys[event.code]){
       event.preventDefault();event.stopPropagation();
       keys.add(walkKeys[event.code]);walk();return;
+    }
+    if(event.code==='Space'&&pouringMode()){
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat){session.bag.begin(session.position);session.bag.end();refreshValidation();}
+      return;
     }
     if(event.code==='KeyQ'||event.code==='KeyE'){
       event.preventDefault();event.stopPropagation();rotatePreview((event.code==='KeyQ'?-1:1)*Math.PI/12);return;
@@ -467,7 +546,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       }
       session.miss=false;refreshValidation();world?.focusPreview();return;
     }
-    if(event.target.id==='setup-coverage'){pendingPoint=null;session.mode=event.target.value==='full'?'look':'place';}
+    if(event.target.id==='setup-coverage'){stopPour();pendingPoint=null;session.mode=event.target.value==='full'?'look':'place';}
     if(event.target.closest('[data-setup-form]')){session.opts=readOptions();refreshValidation();}
   });
   dialog.addEventListener('input',event=>{
@@ -476,13 +555,14 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   dialog.addEventListener('close',()=>{if(!dialog.open)dispose();});
   async function commit(){
     if(!isOpen()||session.committing)return;
+    stopPour();
     session.opts=readOptions();
     if(refreshValidation()||session.ui.submit.disabled)return;
     const active=session,{moving,item,key,target,position,opts}=active;
     active.committing=true;active.ui.submit.disabled=true;
     try{
       if(moving)await game.repositionItem(key,target,position);
-      else await game.placeFromInventory(item.id,target,placementPoint(opts),opts);
+      else await game.placeFromInventory(item.id,target,placementPoint(opts),opts,opts.coverage==='pour'?active.pourId:undefined);
     }catch(error){
       if(session===active){active.committing=false;refreshValidation();}
       throw error;

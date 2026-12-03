@@ -10,7 +10,7 @@ import {game as savingsGame,createGameStore,catalog,limits} from './game.js';
 import {studioFrame,studioOverview,studioScene,studioRoutes,studioCareShell,roomStatus,roomAction} from './studio-interface.js';
 import {roomStockSheet} from './studio-room-stock.js';
 import {standsByTank,tankSetImage,studioStands,studioStandsById} from './stand-specs.js';
-import {createSetupController,setupPage} from './studio-setup.js';
+import {createSetupController,setupPage,installedItems} from './studio-setup.js';
 import {schoolTarget,socialProfile} from './fish-care.js';
 import {communityPlan,communityAdvice} from './community-plan.js';
 import {quarantineDestinationIssue} from './fish-welfare.js';
@@ -407,7 +407,7 @@ function ensureStudioRoom(slot){
     studioRoomMount=slot||document.createElement('div');
     studioRoomMount.id='aquarium';studioRoomMount.className='aquarium-mount';
     aquarium=mountStudioRoom(studioRoomMount,{...roomZoomOptions(),state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
-      onItemClick:id=>showInspect(id),onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
+      onItemClick:selectRoomItem,onClearItem:clearRoomItem,onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
     aquarium.setPaused(!slot||document.hidden||dialog.open);
   }else if(slot&&slot!==studioRoomMount){
     slot.replaceWith(studioRoomMount);
@@ -415,11 +415,26 @@ function ensureStudioRoom(slot){
   }
   return aquarium;
 }
+function clearRoomItem(){
+  const bar=$('.room-picked');
+  if(bar)bar.hidden=true;
+}
+function selectRoomItem(id,key=id){
+  const bar=$('.room-picked'),tank=state.tanks[state.activeTankId];
+  const row=immersive&&bar&&installedItems(state,tank).find(r=>r.item.id===id&&r.key===key&&r.move);
+  if(!row){showInspect(id);return;}
+  bar.querySelector('strong').textContent=row.item.name;
+  const move=bar.querySelector('[data-act="studio-move"]');
+  move.dataset.id=id;move.dataset.key=key;
+  bar.querySelector('[data-act="inspect"]').dataset.id=id;
+  bar.hidden=false;
+}
 function mountOwnedTank(){
     tankSignature=JSON.stringify(roomContents());
     aquarium=mountAquarium($('#aquarium'),{...roomContents(),onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),onItemClick:id=>showInspect(id),onFryClick:()=>openBrood(false)});
 }
 function syncVisitTarget(){
+  clearRoomItem();
   const slot=$('#visit-tank');if(!slot)return;
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
   syncVisitLight();
@@ -647,6 +662,7 @@ function renderPage(snapshot=game.getState()) {
   window.scrollTo(0,0);
 }
 function modal(kind,contents,classes='') {
+  if(studio)clearRoomItem();
   if(!dialog.open){lastFocus=document.activeElement;dialog.returnValue='';}
   viewer?.dispose();viewer=null;
   modalKind=kind;
@@ -937,6 +953,7 @@ function syncRoomPresentation(){
 function setVisit(enter,updateHistory=true){
   const frame=$('#tank-frame');if(!frame||enter===immersive)return;
   immersive=enter;
+  clearRoomItem();
   for(const lens of frame.querySelectorAll('.room-lens[open]'))lens.open=false;
   frame.classList.toggle('immersive',enter);
   document.body.classList.toggle('in-tank',enter);
@@ -958,6 +975,7 @@ function backInRoom(){
   const lens=document.querySelector('.room-lens[open]');
   if(lens){lens.open=false;lens.querySelector('summary')?.focus({preventScroll:true});return true;}
   if(!studio||!immersive)return false;
+  if(!dialog.open&&$('.room-picked:not([hidden])')){clearRoomItem();return true;}
   if(!dialog.open){setVisit(false);return true;}
   if(modalKind==='room-shop'){openRoomStock();return true;}
   if(shoppingInRoom&&['buy','inspect'].includes(modalKind)){openRoomShop();return true;}
@@ -970,14 +988,14 @@ if(studio){
     for(const lens of document.querySelectorAll('.room-lens[open]'))if(lens!==current)lens.open=false;
   },true);
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&document.querySelector('.room-lens[open]')){
+    if(event.key==='Escape'&&document.querySelector('.room-lens[open],.room-picked:not([hidden])')){
       event.preventDefault();event.stopImmediatePropagation();backInRoom();
     }
   },true);
   window.thuyCanhBack=backInRoom;
   window.addEventListener('popstate',()=>{
     if(immersive&&!history.state?.thuyCanhRoom){
-      if(dialog.open&&currentRoute()==='ho-ca'){
+      if((dialog.open||$('.room-picked:not([hidden])'))&&currentRoute()==='ho-ca'){
         history.pushState({thuyCanhRoom:true},'',location.href);backInRoom();
       }else setVisit(false,false);
     }else if(!immersive&&history.state?.thuyCanhRoom&&currentRoute()==='ho-ca')setVisit(true,false);
@@ -1077,6 +1095,7 @@ document.addEventListener('click',async e=>{
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-room-exit'){setVisit(false);return;}
+    if(act==='studio-clear-item'){clearRoomItem();return;}
     if(act==='studio-zoom-lock'){roomLens.toggleLock();showRoomZoom(roomLens);return;}
     if(act==='studio-zoom-reset'){chooseRoomZoom(1);return;}
     if(act==='studio-light-now'){

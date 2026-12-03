@@ -50,12 +50,12 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
   function reset(){
     setPose({x:1.02,y:roomEyeHeight,z:ROOM_DEPTH/2-.17,yaw:.53,pitch:-.43});
   }
-  function aim(target,id,close){
+  function aim(target,id,close,headroom=0){
     if(!target)return reset();
     const p=worldPoint(target.position,target.height);
     const footprint=roomFootprints[id],h=footprint?.height??.42;
     const span=clamp((footprint?.width??.50)/Math.max(.61,camera.aspect),.45,1.48);
-    const distance=close?span*.97:Math.max(span*1.35,1.25);
+    const distance=close?span*.97+headroom:Math.max(span*1.35,1.25);
     const preferred=v(Math.sin(target.rotation+.18),0,Math.cos(target.rotation+.18));
     let best=null;
     for(let i=0;i<12;i++){
@@ -67,7 +67,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
     if(!best&&!close)return reset();
     best??=p.clone().addScaledVector(preferred,distance);
     best.y=close?p.y+h+distance*.64:roomEyeHeight;
-    const look=p.clone().add(v(0,close?h*.50:h*.58,0)).sub(best).normalize();
+    const look=p.clone().add(v(0,close?h*.50+headroom*.68:h*.58,0)).sub(best).normalize();
     setPose({x:best.x,y:best.y,z:best.z,yaw:Math.atan2(-look.x,-look.z),pitch:Math.asin(look.y)});
   }
   function look(dx,dy){

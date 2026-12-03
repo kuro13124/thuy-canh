@@ -154,6 +154,15 @@ body.room-entered :is(.studio-head,.studio-dock,#studio-below,.studio-hero-capti
 body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:flex;position:absolute;z-index:4;align-items:center;gap:8px}
 .room-visit-bar{top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));justify-content:space-between;pointer-events:none}
 .room-visit-bar>*{pointer-events:auto}
+.room-picked:not([hidden]){
+  position:absolute;z-index:4;top:calc(max(12px,env(safe-area-inset-top)) + 51px);
+  left:max(14px,env(safe-area-inset-left));display:flex;align-items:center;gap:2px;
+  max-width:calc(100% - 28px);padding:2px 4px 2px 14px;border:1px solid #e5f7ff68;border-radius:24px;
+  color:#fff;background:var(--hud-fill,#223e55ed);box-shadow:0 2px 8px #07132125;
+}
+.room-picked strong{margin-right:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.room-picked button{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:22px;background:transparent;color:inherit;font:inherit}
+.room-picked button:first-of-type{font-weight:650}
 .room-visit-tools{bottom:max(18px,env(safe-area-inset-bottom));right:max(16px,env(safe-area-inset-right))}
 .room-leave,.room-recenter{display:inline-flex;align-items:center;padding:0 15px 0 5px;font-size:13px}
 .room-recenter{width:47px;min-height:47px;padding:0}

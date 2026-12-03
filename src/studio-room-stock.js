@@ -18,9 +18,9 @@ function thumbnail(item,img){
   if(item.kind==='supply'&&item.action!=='buyFood')return '<span class="room-stock-glyph">'+icon(item.icon,24)+'</span>';
   return '<img src="'+img(item.id)+'" alt="" decoding="async">';
 }
-function heldRow({item,quantity},img){
+function heldRow({item,quantity},img,state){
   return '<button type="button" class="room-stock-row held" data-act="studio-setup" data-id="'+item.id+'">'+
-    '<i class="setup-thumb">'+thumbnail(item,img)+'</i><span class="stock-item-text"><b>'+item.name+'</b><small>'+itemType(item)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+quantity+'">×'+fmt.format(quantity)+'</span>'+icon('ChevronRight',15)+'</button>';
+    '<i class="setup-thumb">'+thumbnail(item,img)+'</i><span class="stock-item-text"><b>'+item.name+'</b><small>'+itemType(item,state)+'</small></span><span class="stock-quantity" aria-label="Số lượng '+quantity+'">×'+fmt.format(quantity)+'</span>'+icon('ChevronRight',15)+'</button>';
 }
 function placedRow(row,state,img){
   const {item,move,recover,info,key}=row;
@@ -49,7 +49,7 @@ export function roomStockSheet(state,img,{section='stored',filter='all'}={}){
   const tabs=[['stored','Trong kho'],['placed','Đã đặt']].map(([key,label])=>'<button type="button" data-act="studio-room-stock-tab" data-id="'+key+'" aria-pressed="'+(held===(key==='stored'))+'">'+label+'</button>').join('');
   const targets=Object.keys(state.tanks);
   const roomChoice=targets.length>1?'<label class="room-stock-target">Hồ đang chọn <select id="room-stock-target">'+targets.map(id=>'<option value="'+id+'" '+(id===state.activeTankId?'selected':'')+'>'+studioItem(id).name+'</option>').join('')+'</select></label>':'';
-  const list=shown.length?'<div class="room-stock-items" aria-label="'+(held?'Vật phẩm trong kho':'Vật phẩm đã đặt')+'">'+shown.map(row=>held?heldRow(row,img):placedRow(row,state,img)).join('')+'</div>':
+  const list=shown.length?'<div class="room-stock-items" aria-label="'+(held?'Vật phẩm trong kho':'Vật phẩm đã đặt')+'">'+shown.map(row=>held?heldRow(row,img,state):placedRow(row,state,img)).join('')+'</div>':
     '<p class="room-stock-empty">'+(held?'Kho đang trống. Mua một chiếc kệ hoặc hồ để bắt đầu.':'Chưa có vật phẩm nào được đặt.')+'</p>';
   return '<section class="room-stock-content"><header class="room-stock-head"><h2 id="dialog-title">Kho vật phẩm</h2><button type="button" class="room-stock-shop" data-act="studio-room-shop" aria-label="Cửa hàng" title="Cửa hàng">'+icon('ShoppingBag',17)+'<span>Cửa hàng</span></button></header>'+
     '<div class="room-stock-tabs" aria-label="Vị trí vật phẩm">'+tabs+'</div>'+roomChoice+filters+list+'</section>';

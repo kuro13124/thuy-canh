@@ -2,11 +2,15 @@
 
 Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.5.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.6.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
 - **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.5.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.6.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
 
-**Góc nhìn và đèn hồ trong bản 1.5.** Người chơi đứng ở tầm mắt 1,62 m. Xòe hoặc chụm hai ngón để zoom từ 0,75× đến 3×, hoặc nhấn nút kính lúp và kéo thanh chỉnh. Chọn **Khóa làm mặc định** để giữ đúng mức đó khi đi, đặt đồ và mở lại game trên cùng thiết bị. Muốn chỉnh lại, chọn **Mở khóa zoom**. Trên máy tính có thể dùng con lăn trong phòng.
+**Rải cát bằng tay trong bản 1.6.** Vào phòng 3D, mở **Kho đồ** và chọn một bịch cát. Nhấn giữ vào bịch hoặc vào đáy hồ để đổ cát thành ụ, kéo để rải thành đường, rồi nhấc tay để dừng. Có thể nhấc bịch sang góc khác, hoàn tác nét vừa rải hoặc hủy cả lần bố trí. Chọn **Lưu cát đã rải** để giữ nền vừa tạo và cất phần còn lại trong kho. Cát sáng và cát tối dùng các bịch riêng. [Xem dòng cát rơi và đường cát đọng trên đáy hồ](./art/thuy-canh/rai-cat-1.6.jpg).
+
+Để chỉnh bố cục ngay trong phòng, chạm vào viên đá, mảng cát đã rải hoặc món đồ muốn dời, chọn **Dời**, rồi kéo tới vị trí mới và lưu. Nếu bảng điều khiển che một góc hồ, chạm biểu tượng thanh chỉnh cạnh nút zoom để thu gọn, sau đó chạm **Bảng chỉnh** để mở lại. Khi bật hoặc tắt đèn, đàn cá tiếp tục bơi từ vị trí hiện tại.
+
+**Góc nhìn và đèn hồ.** Người chơi đứng ở tầm mắt 1,62 m. Xòe hoặc chụm hai ngón để zoom từ 0,75× đến 3×, hoặc nhấn nút kính lúp và kéo thanh chỉnh. Chọn **Khóa làm mặc định** để giữ đúng mức đó khi đi, đặt đồ và mở lại game trên cùng thiết bị. Muốn chỉnh lại, chọn **Mở khóa zoom**. Trên máy tính có thể dùng con lăn trong phòng.
 
 Trong phòng 3D, chạm biểu tượng mặt trời để bật hoặc tắt đèn của hồ đang chọn, kể cả ban đêm. Biểu tượng xuất hiện sau khi bạn lắp đèn. Để chạy lại theo lịch đã đặt, vào **Chăm sóc → Hằng ngày → Đèn hồ** và chọn **Hẹn giờ**. [Ảnh cùng một hồ ở mức zoom 2× khi tắt và bật đèn](./art/thuy-canh/den-va-zoom-1.5.png).
 

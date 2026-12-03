@@ -141,3 +141,12 @@
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
   .studio :is(.room-edit-controls,.room-edit-stock,.placement-focus) {backdrop-filter:none;-webkit-backdrop-filter:none;background:#132535}
 }
+.sand-bag-tools:not([hidden]){display:flex;align-items:center;gap:10px;margin:4px 0 6px}
+.sand-bag-tools label{flex:1;font-size:12px;font-weight:600}
+.sand-bag-tools output{float:right;font-variant-numeric:tabular-nums}
+.sand-bag-tools progress{display:block;width:100%;height:6px;margin-top:4px;accent-color:#a8ece0}
+.sand-bag-tools button{min-height:44px;padding:0 10px;color:inherit;background:#90b7ca20;border:1px solid #b2cbd846;border-radius:14px;font:inherit;font-size:12px}
+.sand-bag-tools button:disabled{opacity:.5}
+.studio .room-edit-controls[hidden]{display:none}
+.studio .panel-switch[aria-expanded=true]{width:44px;padding:0}
+.panel-switch[aria-expanded=true] span{display:none}

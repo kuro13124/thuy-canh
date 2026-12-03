@@ -8,7 +8,8 @@ import { tankEffects } from './aquatic-effects.js';
 import { createFilterFlow } from './water-flow.js';
 import { waterEquipment } from './water-visuals.js';
 import {aquariumGlass,waterBackground,waterVolume,waterSurfaceMaterial} from './tank-optics.js';
-import { socialProfile,shoalMotion,shoalHeight,foodFallRate } from './fish-care.js';
+import { socialProfile,shoalMotion,foodFallRate } from './fish-care.js';
+import {rockClearance,swim} from './fish-swim.js';
 import { bindFinRays, fishMaterial } from './fish-motion.js';
 import { submergedLeaf } from './submerged-surfaces.js';
 import { isLivebearer } from './breeding.js';
@@ -94,7 +95,10 @@ function prepareTemplate(scene,item,sex) {
           if(item.kind==='filter') m.opacity=Math.min(m.opacity,.22);
         }
       }
-      if(mats.every(m=>m.transparent && m.opacity<.8)) obj.renderOrder=4;
+      // The bottom pane sits behind the water. Include it in the refraction
+      // capture so its wet tint and the silhouette of a sand trail line up.
+      if(mats.every(m=>m.transparent&&m.opacity<.8))
+        obj.renderOrder=mats.every(m=>m.name==='Bottom glass')?0:4;
     });
   }
   return {root:scene,box,size:box.getSize(vec())};
@@ -513,6 +517,8 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
   const edge=new THREE.Mesh(walls(t,t.min.y,height),new THREE.MeshStandardMaterial({map:sand.map,color:'#b4a087',roughness:1,side:THREE.DoubleSide}));
   edge.receiveShadow=true;group.add(edge);
   if(t.terrain){
+    ground.userData.sandBed=true;
+    t.bedMesh=ground;
     prepareSandMaterial(sand);prepareSandMaterial(edge.material);
     let lastBed='',lastRocks='';
     const stones=new Map(),span=Math.min(t.size.x*.29,t.size.z*.43,t.size.y*.39);
@@ -522,9 +528,9 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
       if(bedKey!==lastBed){
         ground.visible=edge.visible=!!(layout.substrate||layout.sandPatches?.length);
         if(ground.visible){
-          updateSandGeometry(ground.geometry,t,layout,false);
+          t.terrainTop=updateSandGeometry(ground.geometry,t,layout,false);
           updateSandGeometry(edge.geometry,t,layout,true);
-        }
+        }else t.terrainTop=t.floor;
       }
       if(bedKey!==lastBed||rocksKey!==lastRocks){
         const present=new Set();t.obstacles=[];
@@ -533,6 +539,7 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
           let rock=stones.get(part.key);
           if(!rock){
             rock=makeRock(part.id,part.key);rock.scale.setScalar(span);
+            rock.userData.pick=part.id;rock.userData.instanceKey=part.key;
             group.add(rock);stones.set(part.key,rock);
           }
           const x=t.min.x+.52*span+part.x*(t.size.x-1.04*span);
@@ -633,116 +640,6 @@ function filterPosition(filter,t,stand,position,measure=true) {
     x=THREE.MathUtils.lerp(t.min.x+w*.54,t.max.x-w*.54,position.x);
   filter.group.position.set(x-c.x*scale,y-b.min.y*scale,z-c.z*scale);
   return measure?new THREE.Box3().setFromObject(filter.group,true):null;
-}
-
-const middleSizes={goldfish:1,swordtail:.9,guppy:.64,neon:.62,cardinal:.64,ember:.59,rummy:.68,
-  harlequin:.65,platy:.72,zebra:.67,angelfish:.96,discus:1.13,datnoid:1.17,snakehead:1.2,
-  white_cloud:.64,black_skirt:.72,chili_rasbora:.47,bronze_cory:.71,dwarf_gourami:.83,bolivian_ram:.83,black_neon:.63,odessa_barb:.78,oscar:1.16,kuhli:1.03,bristlenose:.86,clown_loach:.95};
-const bottomFish=new Set(['cory_panda','bronze_cory','bolivian_ram','kuhli','bristlenose','clown_loach']);
-const twilightFish=new Set(['kuhli','bristlenose','clown_loach']);
-const gentleWater=new Set(['betta','pearl_gourami','honey_gourami']);
-const streamFish=new Set(['zebra','white_cloud','odessa_barb','roseline','rainbowfish']);
-const shoalOffsets=[[-.95,.06],[-.15,.42],[.84,.22],[-.48,-.29],[.51,-.19],[1.53,-.10],[-1.54,.31]];
-function rockClearance(t,x,y,z,length,bodyHeight) {
-  if(!t.obstacles?.length)return y;
-  const bellyGap=Math.max(.001,bodyHeight*length*.64);
-  let floor=y;
-  for(const rock of t.obstacles){
-    const roof=rock.top+bellyGap;
-    if(y>=roof)continue;
-    // Reserve space for the fish's nose/tail even while it banks through a
-    // turn. The approach ramp begins before the body overlaps the rock.
-    const solid=rock.radius+length*.56,ramp=Math.max(length*.70,rock.radius*.62),range=solid+ramp;
-    const rx=x-rock.x,rz=z-rock.z;
-    if(Math.abs(rx)>=range||Math.abs(rz)>=range)continue;
-    const distance=Math.hypot(rx,rz);
-    if(distance>=range)continue;
-    floor=Math.max(floor,THREE.MathUtils.lerp(roof,y,THREE.MathUtils.smoothstep(distance,solid,range)));
-  }
-  return Math.min(floor,t.surface-bellyGap);
-}
-
-function swim(f,i,t,time,feeding,flow,ecology,decor) {
-  if(!f.base)return;
-  const lowOxygen=clamp((40-(ecology?.water?.oxygen??100))/36,0,1);
-  const fresh=f.lastSwimTime===undefined,dt=Math.max(0,time-(f.lastSwimTime??time));
-  const resting=ecology?.husbandry?.lightOn===false&&!twilightFish.has(f.item.id);
-  const specimen=ecology?.fishLife?.fish[i];
-  const activity=(1-lowOxygen*.44)*(resting?.38:1)*(specimen?.stress||specimen?.temperatureIssue ? .72 : 1);
-  f.lastSwimTime=time;f.swimDelay=(f.swimDelay??0)+dt*(1-activity);
-  time-=f.swimDelay;
-  const b=t.size,phase=i*2.39996;
-  let length=Math.min(b.x*.265,b.y*.405)*(middleSizes[f.item.id]||.81)*(specimen?.scale??1);
-  const halfW=Math.max(.001,(b.x-length)*.45),halfD=Math.max(.001,b.z*.40-length*.28);
-  const w=.35+(i%7)*.018,angle=time*w+phase-.72,depth=angle*.83+phase*.54;
-  let x=t.centre.x+Math.sin(angle)*halfW,z=t.centre.z+b.z*.07+Math.cos(depth)*halfD*.82;
-  const layer=bottomFish.has(f.item.id)?.12:clamp(.58+Math.sin(phase+.32)*.17,.38,.80);
-  let y=t.floor+(t.surface-t.floor)*(layer+.048*Math.sin(time*.58+phase));
-  let dx=Math.cos(angle)*halfW*w,dz=-Math.sin(depth)*halfD*.83*w;
-  if(f.shoalSlot>=0) {
-    const slot=f.shoalSlot%shoalOffsets.length,phaseOffset=Math.floor(f.shoalSlot/shoalOffsets.length)*1.78;
-    const own=[x,y,z,dx,dz];
-    const turn=time*.35+phaseOffset+f.schoolPhase,offset=shoalOffsets[slot];
-    x=t.centre.x+Math.sin(turn)*halfW*.52+offset[0]*Math.min(length,b.x*.15)*.80;
-    const height=t.surface-t.floor;
-    y=t.floor+height*shoalHeight(f.item.id,turn,offset[1],length/height);
-    z=t.centre.z+b.z*.10+Math.cos(turn*.78)*halfD*.32+Math.sin(slot*2.17)*length*.22;
-    dx=Math.cos(turn)*halfW*.182;dz=-Math.sin(turn*.78)*halfD*.087;
-    const strength=f.socialStrength;
-    x=THREE.MathUtils.lerp(own[0],x,strength);y=THREE.MathUtils.lerp(own[1],y,strength);z=THREE.MathUtils.lerp(own[2],z,strength);
-    dx=THREE.MathUtils.lerp(own[3],dx,strength);dz=THREE.MathUtils.lerp(own[4],dz,strength);
-  }else if(f.territorial){
-    x=t.centre.x+(x-t.centre.x)*.34+Math.sin(phase+.85)*halfW*.53;
-    z=t.centre.z+(z-t.centre.z)*.45+Math.cos(phase)*halfD*.24;
-  }
-  if(flow?.strength.value>.01){
-    const mx=x-flow.outlet.x,my=y-flow.outlet.y,mz=z-flow.outlet.z;
-    const heading=flow.direction,along=mx*heading.x+my*heading.y+mz*heading.z;
-    const radial=Math.hypot(mx-along*heading.x,my-along*heading.y,mz-along*heading.z);
-    const nearby=flow.strength.value*clamp(1-radial/(flow.reach*.85),0,1)
-      *clamp(1-Math.abs(along-flow.reach*.43)/flow.reach,0,1);
-    if(gentleWater.has(f.item.id)){
-      y-=b.y*.13*nearby;
-      x=clamp(x+Math.sign(mx)*b.x*.09*nearby,t.centre.x-halfW,t.centre.x+halfW);
-    }else if(streamFish.has(f.item.id)){
-      dx=THREE.MathUtils.lerp(dx,-heading.x*b.x*.22,nearby);
-      dz=THREE.MathUtils.lerp(dz,-heading.z*b.z*.28,nearby);
-    }
-  }
-  if(!bottomFish.has(f.item.id))y=THREE.MathUtils.lerp(y,t.surface-b.y*.09,lowOxygen*.83);
-  if(resting&&lowOxygen<.15)y-=b.y*.075;
-  if(feeding>=0&&feeding<9) {
-    const floorFeeder=bottomFish.has(f.item.id);
-    const mode=ecology?.welfare?.lastMeal?.mode,fall=foodFallRate(mode,floorFeeder?1:0);
-    const sink=t.surface-t.size.y*(.065+feeding*fall);
-    const cue=floorFeeder?Math.max(0,feeding-(fall>.2?1.6:3.2)):feeding;
-    const follows=floorFeeder&&mode==='floating'?.30:1;
-    const blend=Math.min(cue/1.8,(9-feeding)/1.6,1)*.88*follows;
-    const highest=t.floor+(t.surface-t.floor)*(floorFeeder?.18:f.item.id==='goldfish'?.73:1);
-    const targetY=Math.min(sink,highest);
-    const foodX=t.centre.x+Math.cos(phase)*b.x*.10,foodZ=t.centre.z+Math.sin(phase)*b.z*.10;
-    dx=dx*(1-blend)+(foodX-x)*blend;dz=dz*(1-blend)+(foodZ-z)*blend;
-    x+=(foodX-x)*blend;y+=(targetY-y)*blend;z+=(foodZ-z)*blend;
-  }
-  if(decor)y=decor.keepAdultOutside(x,y,z,length);
-  y=clamp(y,bedHeight(t,x,z)+f.base.size.y*length*.63,t.surface-f.base.size.y*length*.55);
-  const posture=decor?.lifePose(f,i,time,length,x,y,z,dx,dz);
-  if(posture)({x,y,z,dx,dz,length}=posture);
-  y=rockClearance(t,x,y,z,length,f.base.size.y);
-  const carrying=ecology?.breeding?.stage==='pregnant'&&ecology.breeding.motherIndex===i;
-  f.model.scale.set(1,carrying?1.09:1,carrying?1.15:1);
-  const rotation=f.group.rotation;
-  const targetYaw=Math.atan2(-dz,dx),deltaYaw=targetYaw-rotation.y;
-  const turn=Math.atan2(Math.sin(deltaYaw),Math.cos(deltaYaw));
-  const follow=1-Math.exp(-dt*5.4),forwardSpeed=Math.hypot(dx,dz);
-  const climb=(y-f.group.position.y)/Math.max(dt,.001);
-  const noseUp=clamp(Math.atan2(climb,forwardSpeed+length*.1)+(posture?.slope??0),-.34,.28);
-  const bank=clamp(turn*.25,-.14,.14);
-  rotation.set(fresh?0:rotation.x+(bank-rotation.x)*follow,
-    fresh?targetYaw:rotation.y+turn*follow,fresh?0:rotation.z+(noseUp-rotation.z)*follow,'YXZ');
-  f.group.scale.setScalar(length);f.group.position.set(x,y,z);
-  const tempo=clamp(.66+forwardSpeed/length*.68,.66,1.46)*(feeding>=0&&feeding<9?1.22:1);
-  f.clock.value=fresh?phase:f.clock.value+dt*activity*tempo;
 }
 
 // Retain the actual removed fish through its last on-screen movement. Historical
@@ -862,6 +759,7 @@ function releasePlantStone(p){
 
 function layoutPlant(p,i,t) {
   if(!p.base)return;
+  p.group.userData.instanceKey=p.patch?.key;
   const s=p.base.size,b=t.size,c=p.base.box.getCenter(vec());
   const yaw=Math.sin(i*1.92)*.31,cos=Math.cos(yaw),sin=Math.sin(yaw);
   const width=Math.abs(cos)*s.x+Math.abs(sin)*s.z;
@@ -1163,7 +1061,7 @@ export function mountAquarium(container,options={}) {
     grazers=gardenAnimals(inside);water.add(grazers.group);
     garden.forEach((p,i)=>{p.group.visible=true;layoutPlant(p,i,inside);});
     grazers.setContents(state.ecology?.garden,garden);
-    school.forEach((p,i)=>{p.group.visible=true;swim(p,i,inside,elapsed,Infinity,flow,state.ecology,decor);});
+    school.forEach((p,i)=>{p.group.visible=true;swim(p,i,inside,elapsed,Infinity,flow,state.ecology,decor,bedHeight);});
     refreshFilter();itemReady();
   }
   function syncList(list,ids,kind) {
@@ -1183,7 +1081,7 @@ export function mountAquarium(container,options={}) {
             layoutPlant(p,p.group.userData.index,inside);
             grazers?.setContents(state.ecology?.garden,garden);
           }
-          else swim(p,p.group.userData.index,inside,elapsed,Infinity,flow,state.ecology,decor);
+          else swim(p,p.group.userData.index,inside,elapsed,Infinity,flow,state.ecology,decor,bedHeight);
         },error,sex);
         o.group.visible=false;stage.scene.add(o.group);
       }
@@ -1338,7 +1236,7 @@ export function mountAquarium(container,options={}) {
       flow?.step(paused?0:dt);
       circulation.value=flow?.strength.value??0;
       water?.setOutlet(flow?.outlet);
-      school.forEach((f,i)=>swim(f,i,inside,elapsed,age,flow,state.ecology,decor));
+      school.forEach((f,i)=>swim(f,i,inside,elapsed,age,flow,state.ecology,decor,bedHeight));
       if(chase&&!chase.step(elapsed)){chase.prey.dispose();chase=null;}
       residue?.step(elapsed,paused?0:dt,school);
       decor?.step(elapsed);
