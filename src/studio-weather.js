@@ -1,4 +1,5 @@
 import {coordinatesForForecast,daylightFromClock,indoorTarget,roomSeason,seasonNames,weatherLifetime} from './room-climate.js';
+import {exteriorNames,readExterior,saveExterior} from './room-exterior.js';
 
 export const weatherCities={
   hanoi:{name:'Hà Nội',latitude:21,longitude:105.8},
@@ -38,6 +39,7 @@ function readStorage(){
 
 export function createRoomWeather({apply,changed}){
   let {place,forecast}=readStorage(),pending=false,status='',request=null,nextRefresh=0;
+  let exterior=readExterior();
   function store(){
     try{if(place)localStorage.setItem(key,JSON.stringify({place,forecast}));else localStorage.removeItem(key);}catch{}
   }
@@ -51,7 +53,7 @@ export function createRoomWeather({apply,changed}){
     const season=roomSeason(month,place?.latitude??10.8,place?.longitude??106.7);
     const light=daylightFromClock(now,report,timezone);
     const condition=report?weatherName(report.code):'';
-    return {place,report,season,date,light,cloud:report?report.cloud/100:.2,condition,at:now,
+    return {place,report,season,date,light,cloud:report?report.cloud/100:.2,condition,at:now,exterior,
       rainy:condition==='Mưa'||condition==='Dông',
       status:status||(stale?'Bản tin đã quá 6 giờ. Nhiệt độ dùng chế độ thủ công.':''),pending};
   }
@@ -123,17 +125,23 @@ export function createRoomWeather({apply,changed}){
     request?.abort();request=null;pending=false;place=null;forecast=null;store();
     await apply(null);status='';changed();
   }
-  return {view,refresh,use,locate,disable};
+  return {view,refresh,use,locate,disable,chooseExterior(id){
+    if(id===exterior||!saveExterior(id))return;
+    exterior=id;changed();
+  }};
 }
 
 const row=(title,value)=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>';
 export function weatherPanel(view){
-  const {place,report,condition,season,date,status,pending}=view;
+  const {place,report,condition,season,date,status,pending,exterior}=view;
   const area=place?.city?weatherCities[place.city].name:'Vị trí gần đúng';
   const disabled=pending?' disabled':'';
   const cityOptions=Object.entries(weatherCities).map(([id,city])=>
     '<option value="'+id+'"'+(place?.city===id?' selected':'')+'>'+city.name+'</option>').join('');
-  return '<dl class="weather-readings habitat-readings">'+row('Ngày giờ',date)+row('Mùa trong game',seasonNames[season])+
+  const landscapes=Object.entries(exteriorNames).map(([id,name])=>
+    '<button class="small-button" data-act="studio-exterior" data-id="'+id+'" aria-pressed="'+(id===exterior)+'">'+name+'</button>').join('');
+  return '<div class="window-landscapes" role="group" aria-label="Cảnh ngoài cửa sổ"><h3>Cảnh ngoài cửa sổ</h3>'+landscapes+'</div>'+
+    '<dl class="weather-readings habitat-readings">'+row('Ngày giờ',date)+row('Mùa trong game',seasonNames[season])+
     (place?row('Khu vực',area):'')+
     (report?row('Ngoài cửa sổ',condition+' · '+temperature(report.outside))+row('Nhiệt độ phòng mục tiêu',temperature(report.ambient)):'')+
     '</dl><p class="setup-help">Chỉ gửi tọa độ làm tròn tới Open-Meteo sau khi bạn chọn dùng vị trí. Game đọc ngày giờ từ thiết bị.</p>'+

@@ -24,9 +24,9 @@ function tiled(url,color=true){
   return texture;
 }
 
-export function roomTextures(){
-  const outdoors=tiled(garden);
-  outdoors.wrapS=outdoors.wrapT=ClampToEdgeWrapping;
+export function roomTextures(panorama=true){
+  const outdoors=panorama?tiled(garden):null;
+  if(outdoors)outdoors.wrapS=outdoors.wrapT=ClampToEdgeWrapping;
   const boards=tiled(floor);
   // Long footprints at a grazing angle blur across the grain on distant planks.
   boards.anisotropy=8;

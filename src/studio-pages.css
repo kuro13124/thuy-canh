@@ -195,5 +195,9 @@
 .studio #studio-water-pour .setup-field{display:grid;gap:5px}
 .studio #studio-water-pour .water-hint{margin:0}
 .studio .weather-modal .weather-readings{margin:0 0 12px}
+.window-landscapes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:15px}
+.window-landscapes h3{grid-column:1/-1;font-size:14px;margin:0 0 3px}
+.window-landscapes button{min-height:44px}
+.studio .window-landscapes button[aria-pressed=true]{background:#ccedf1;color:#153747;border-color:#f5fcff}
 .studio .weather-modal .workshop-form{margin-bottom:4px}
 .studio .weather-modal small{color:var(--muted,#c3d2dc)}

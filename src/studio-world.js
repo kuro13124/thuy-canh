@@ -64,7 +64,7 @@ export function mountStudioRoom(container,options){
     const noop=()=>{};
     return {setState:noop,setPreview:noop,pickPlacement:()=>null,grabSandBag:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
   }
-  const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH});
+  const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH,outside3D:true});
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
   stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
   const marker=markerMesh();stage.scene.add(marker.group);

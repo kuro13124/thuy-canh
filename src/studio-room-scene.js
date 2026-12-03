@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {excludeFixtureLight} from './fixture-visuals.js';
 import {roomFootprints} from './studio-room-layout.js';
 import {roomPhotos,roomTextures,roomWindow} from './studio-room-materials.js';
+import {mountExterior} from './room-exterior.js';
 
 function roomFinish(parameters){
   return excludeFixtureLight(new MeshStandardMaterial(parameters));
@@ -62,12 +63,13 @@ function furnitureShadows(group,width,depth){
   };
 }
 
-export function studioRoomScene({width=3.35,depth=2.65}={}){
+export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
   const group=new Group();group.name='Phòng đặt hồ';
-  const height=2.8,images=roomTextures();
+  const height=2.8,images=roomTextures(!outside3D);
   const oak=roomFinish({map:images.floor,roughness:.90,roughnessMap:images.finish,bumpMap:images.finish,bumpScale:.0012});
-  const groundMesh=new PlaneGeometry(width*3,depth*3),floorUV=groundMesh.attributes.uv;
-  for(let i=0;i<floorUV.count;i++)floorUV.setXY(i,floorUV.getX(i)*width*3/1.70,floorUV.getY(i)*depth*3/1.70);
+  const [floorW,floorD]=outside3D?[width,depth]:[width*3,depth*3];
+  const groundMesh=new PlaneGeometry(floorW,floorD),floorUV=groundMesh.attributes.uv;
+  for(let i=0;i<floorUV.count;i++)floorUV.setXY(i,floorUV.getX(i)*floorW/1.70,floorUV.getY(i)*floorD/1.70);
   const ground=new Mesh(groundMesh,oak);
   ground.rotation.x=-Math.PI*.5;ground.receiveShadow=true;group.add(ground);
   const plaster=new MeshStandardMaterial({map:images.plaster,color:0xf4eee3,roughness:.96,shadowSide:DoubleSide});
@@ -131,9 +133,21 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
 
   // Sample distant scenery by sightline, so it shifts behind the jamb as the
   // observer walks past a window. The panorama carries its own daylight.
-  const glazing=new MeshBasicMaterial({map:images.outdoors,toneMapped:false});
   const brightness={value:1},weatherCloud={value:0},rain={value:0},rainTime={value:0},autumn={value:0};
-  glazing.onBeforeCompile=shader=>{
+  const glazing=outside3D?new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{rain,rainTime,brightness},
+    vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 st;uniform float rain,rainTime,brightness;
+      void main(){
+        float stripe=st.x*125.+st.y*11.;
+        float v=fract(st.y*12.+rainTime*3.+floor(stripe)*.61703);
+        float drops=(1.-smoothstep(.021,.14,fract(stripe)))*smoothstep(.72,.93,v)*(1.-smoothstep(.93,1.,v));
+        float rim=pow(max(abs(st.x*2.-1.),abs(st.y*2.-1.)),14.)*.035;
+        gl_FragColor=vec4(vec3(.53,.69,.74)*sqrt(brightness),rim+drops*.36*rain);
+        #include <colorspace_fragment>
+      }`
+  }):new MeshBasicMaterial({map:images.outdoors,toneMapped:false});
+  if(!outside3D)glazing.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{brightness,weatherCloud,rain,rainTime,autumn});
     shader.vertexShader='varying vec3 windowSight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwindowSight=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader='varying vec3 windowSight;uniform float brightness,weatherCloud,rain,rainTime,autumn;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
@@ -150,10 +164,11 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
       'diffuseColor.rgb=viewCol*vec3(.84+brightness*.16,.91+brightness*.09,1.)*brightness+drops*.32*rain*sqrt(brightness);'
     ].join('\n'));
   };
-  glazing.customProgramCacheKey=()=>'garden-through-room-window';
+  if(!outside3D)glazing.customProgramCacheKey=()=>'garden-through-room-window';
   const wx=win.x,wy=win.y,ww=win.width,wh=win.height;
   const pane=new Mesh(new PlaneGeometry(ww+.02,wh+.02),glazing);
-  pane.position.set(wx,wy,-.082);back.add(pane);
+  pane.position.set(wx,wy,-.082);
+  if(!outside3D)back.add(pane);
   for(const side of [-1,1]){
     joinery(back,[.052,wh+.081,.126],[wx+side*(ww+.014)/2,wy,-.020],enamel,true);
     joinery(back,[ww+.085,.046,.126],[wx,wy+side*(wh+.014)/2,-.020],enamel,true);
@@ -164,6 +179,14 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
   const ceiling=new Mesh(new PlaneGeometry(width,depth),roomFinish({color:0xf0ebe4,roughness:.94,shadowSide:DoubleSide}));
   ceiling.rotation.x=Math.PI/2;ceiling.position.y=height;ceiling.castShadow=true;group.add(ceiling);
   batchSurfaces(group);
+  const outside=outside3D?mountExterior():null;
+  if(outside){
+    outside.group.position.z=-depth/2;
+    group.add(outside.group);
+    pane.visible=false;
+    pane.position.z-=depth/2;
+    group.add(pane);
+  }
   const updateFurnitureShadows=furnitureShadows(group,width,depth);
   const overview=new Box3(new Vector3(-.53,-.10,-.19),new Vector3(.53,1.07,.19));
   return {group,updateFurnitureShadows,setClimate(climate){
@@ -171,7 +194,12 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
     weatherCloud.value=climate.cloud;
     rain.value=climate.rainy?1:0;
     autumn.value=climate.season==='autumn'?1:climate.season==='winter'?.65:0;
-  },stepWeather(dt){if(rain.value)rainTime.value=(rainTime.value+dt)%8;},setPosition(point,floor){
+    if(outside){
+      outside.setEnvironment(climate.exterior);
+      outside.setClimate(climate);
+      pane.visible=climate.rainy;
+    }
+  },stepWeather(dt){if(rain.value)rainTime.value=(rainTime.value+dt)%8;outside?.step(dt);},setPosition(point,floor){
     const x=Number.isFinite(point?.x)?point.x:.5,z=Number.isFinite(point?.z)?point.z:.5;
     group.position.set((.5-x)*.61,floor-.0001,(.5-z)*.55);
     group.updateMatrixWorld(true);

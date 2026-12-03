@@ -1159,6 +1159,7 @@ document.addEventListener('click',async e=>{
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-water-add'){showWaterPour();return;}
     if(act==='studio-weather'){showRoomWeather();return;}
+    if(act==='studio-exterior'){localWeather.chooseExterior(id);return;}
     if(act==='studio-weather-locate'){localWeather.locate();return;}
     if(act==='studio-weather-refresh'){void localWeather.refresh(true);return;}
     if(act==='studio-weather-off'){await perform(()=>localWeather.disable());return;}

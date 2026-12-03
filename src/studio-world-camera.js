@@ -20,7 +20,7 @@ export function poseMatrix(piece){
 export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,onZoomChange}={}) {
   const {camera,canvas}=stage;
   camera.rotation.order='YXZ';
-  camera.near=.007;camera.far=16;
+  camera.near=.007;camera.far=96;
   let targetZoom=clampRoomZoom(zoom),drawnZoom=targetZoom;
   camera.fov=roomZoomToFov(drawnZoom);
   let yaw=0,pitch=0,side=0,forward=0,destination=null;
