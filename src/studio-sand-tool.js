@@ -21,7 +21,7 @@ export function pickSandBed(localRay,t,bedCaster){
 
 // A gusseted, cut-corner pouch. The object origin is the actual open corner
 // where grains leave the bag, so tilting it never detaches it from the stream.
-function sandPouch(dark){
+export function sandPouch(dark,sealed=false){
   const ring=32,positions=[],uv=[],indices=[];
   const sections=[[-.54,.87,.09],[-.48,.95,.54],[-.34,1,.92],
     [-.08,1.02,1],[.18,.96,.85],[.36,.91,.52],[.48,.88,.13],[.53,.87,.065]];
@@ -43,10 +43,10 @@ function sandPouch(dark){
       }
     }
   }
-  // Close the compressed base and leave the cut mouth at the high corner open.
+  // Close the compressed base. Leave a cut corner only on the bag used to pour.
   for(let i=1;i<ring-1;i++)indices.push(0,i,i+1);
   const top=(sections.length-1)*(ring+1);
-  for(let i=3;i<ring/2;i++){
+  for(let i=sealed?0:3;i<ring/2;i++){
     const a=top+i,b=top+ring-i;
     indices.push(a,a+1,b,b,a+1,b-1);
   }
@@ -61,6 +61,8 @@ function sandPouch(dark){
   ctx.fillStyle='#b18e54';ctx.fillRect(0,218,768,6);
   ctx.fillStyle='#f1eadb';ctx.textAlign='center';ctx.font='bold 39px sans-serif';
   for(const x of [192,576])ctx.fillText(dark?'CÁT ĐEN':'CÁT SUỐI',x,167);
+  ctx.font='bold 28px sans-serif';ctx.fillStyle='#383d33';
+  for(const x of [192,576])ctx.fillText('1 kg',x,265);
   ctx.fillStyle='#877859';ctx.fillRect(0,7,768,3);ctx.fillRect(0,14,768,2);ctx.fillRect(0,368,768,3);
   // Crinkles gather near the heat seals and the two gussets as the bag empties.
   const relief=document.createElement('canvas');relief.width=384;relief.height=192;
@@ -78,7 +80,7 @@ function sandPouch(dark){
   const map=new THREE.CanvasTexture(label);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   const bumpMap=new THREE.CanvasTexture(relief);
   const pouch=new THREE.Mesh(shape,new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0018,roughness:.76,side:THREE.DoubleSide}));
-  pouch.name='Túi cát mở góc';pouch.castShadow=true;
+  pouch.name=sealed?'Bịch cát 1 kg':'Túi cát mở góc';pouch.castShadow=true;
   return pouch;
 }
 

@@ -20,7 +20,8 @@ import { tankSetImage } from './stand-specs.js';
 import { studioRoomScene, photoRoom } from './studio-room-scene.js';
 import { finishStand,roomDaylight } from './studio-room-materials.js';
 import { ROOM_WIDTH,ROOM_DEPTH } from './studio-room-layout.js';
-import {hardscapeIds,makeRock,sandSpecimen,sandMaterial,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
+import {hardscapeIds,makeRock,sandMaterial,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
+import {sandPouch} from './studio-sand-tool.js';
 import {renderResolution} from './render-resolution.js';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
@@ -1330,7 +1331,7 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
     stand.group.visible=false;stage.scene.add(stand.group);
   }
   if(hardscapeIds.has(item.id)){
-    const model=item.id.startsWith('sand_')?sandSpecimen(item.id):makeRock(item.id);
+    const model=item.kind==='substrate'?sandPouch(item.id==='sand_dark',true):makeRock(item.id);
     const bounds=new THREE.Box3().setFromObject(model,true);
     object={group:model,clock,dispose(){removeGenerated(model);}};
     stage.setSurface(bounds,true);stage.shadow.fit(bounds,true);stage.frameModel(bounds,vec(.55,.46,1));

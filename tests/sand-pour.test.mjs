@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameStore} from '../src/game.js';
-import {availableSandPortions,maxSandPortions,sandAt} from '../src/studio-hardscape.js';
+import {availableSandPortions,maxSandPortions,sandAt,sandWeightLabel} from '../src/studio-hardscape.js';
 
 const pale='sand_pale',dark='sand_dark';
 const point=(x,z)=>({x,z});
@@ -28,6 +28,8 @@ test('confirming a hand pour debits only its grains and restores the open bag an
   await placed;
   await pour(game,pale,expected,'first-stroke');
   const loaded=studio(memory),state=loaded.getState(),room=state.tanks.tank;
+  assert.equal(sandWeightLabel(maxSandPortions),'1 kg');
+  assert.equal(sandWeightLabel(remaining(loaded)),'938 g');
   assert.equal(state.inventory[pale],1);assert.equal(remaining(loaded),maxSandPortions-3);
   assert.equal(room.sandPatches.length,1);assert.deepEqual(room.sandPatches[0].points,expected);
   assert.ok(sandAt(room,expected[0]));assert.ok(sandAt(room,expected[2]));assert.ok(!sandAt(room,point(.49,.5)));

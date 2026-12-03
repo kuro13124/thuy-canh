@@ -1,7 +1,7 @@
 import './studio-setup.css';
 import {icon} from './icons.js';
 import {studioItem,canPositionItem,maxStudioQuantity,placementIssue,repositionIssue} from './studio-inventory.js';
-import {hardscapeInstance,availableSandPortions,maxSandPortions} from './studio-hardscape.js';
+import {hardscapeInstance,availableSandPortions,maxSandPortions,sandWeightLabel} from './studio-hardscape.js';
 import {sandPourDraft} from './sand-pour-draft.js';
 import {roomRecoveryIssue,roomSuggestedPoint,standSupportsTank,tankOnStand} from './studio-room-layout.js';
 import {mountStudioRoom} from './studio-world.js';
@@ -19,7 +19,7 @@ const spatial=item=>canPositionItem(item.id)||item.kind==='filter'||item.kind===
 const stockKinds={tank:'Hồ cá',stand:'Kệ đỡ',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Máy lọc',media:'Vật liệu lọc',lamp:'Đèn',rock:'Đá trang trí',substrate:'Nền cát',supply:'Vật tư'};
 export function itemType(item,state){
   const partial=state?.sandRemainders?.[item.id];
-  if(item.kind==='substrate'&&partial)return 'Bịch đang mở còn '+Math.round(partial/maxSandPortions*100)+'%';
+  if(item.kind==='substrate')return partial?'Bịch đang mở còn '+sandWeightLabel(partial):'Bịch 1 kg';
   return item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
 }
 const clamp=n=>Math.min(1,Math.max(0,n));
@@ -91,7 +91,7 @@ function slideAxis(item,room){
 }
 const walkDirections={forward:[0,1],back:[0,-1],left:[-1,0],right:[1,0]};
 const walkKeys={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
-function viewportMarkup(item,header,stock,fields,commitButton){
+function viewportMarkup(item,header,stock,fields,commitButton,handPour){
   const positioning=canPositionItem(item.id);
   return `<section class="placement-view" aria-label="Bố trí trong phòng 3D">
     <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
@@ -101,7 +101,7 @@ function viewportMarkup(item,header,stock,fields,commitButton){
     <aside class="room-edit-controls" id="placement-controls" aria-label="Điều chỉnh vật đang đặt">
       <div class="edit-panel-scroll">${header}
         <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
-          ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon('MousePointer2',15)} Đặt vị trí</button>`:''}
+          ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon(handPour?'Hand':'MousePointer2',15)} ${handPour?'Rải cát':'Đặt vị trí'}</button>`:''}
           <button type="button" data-room-mode="look" aria-pressed="${!positioning}">${icon('Orbit',16)} Nhìn quanh</button>
         </div></div>
         <div class="placement-guidance"><p class="placement-hint"></p>${isFurniture(item)?'<output class="placement-angle" aria-label="Hướng xoay">0°</output>':''}</div>
@@ -143,8 +143,7 @@ function optionFields(item,state,room,sexSelect){
     const filter=studioItem(room?.filterId);
     return '<label class="setup-field">Bộ lọc nhận Matrix<select id="setup-filter">'+(filter?'<option value="'+filter.id+'">'+filter.name+' · '+room.filters[filter.id]+'/'+filter.mediaSlots+' ngăn đã dùng</option>':'<option value="">Chưa lắp bộ lọc</option>')+'</select></label>';
   }
-  if(item.kind==='substrate')return '<label class="setup-field">Cách trải cát<select id="setup-coverage"><option value="pour">Rải bằng tay</option><option value="patch">Đổ một mảng</option><option value="full">Phủ cả đáy</option></select></label>'+
-    '<div class="sand-bag-tools" hidden><label>Bịch cát <output data-bag-level></output><progress aria-label="Cát còn trong bịch" max="'+maxSandPortions+'"></progress></label><button type="button" data-sand-undo>Hoàn tác nét rải</button></div>';
+  if(item.kind==='substrate')return '<div class="sand-bag-tools"><div>Còn trong bịch <output data-bag-level></output><progress aria-label="Cát còn trong bịch" max="'+maxSandPortions+'"></progress></div><button type="button" data-sand-undo>Hoàn tác nét rải</button></div>';
   return '';
 }
 function actionLabel(item,moving){
@@ -153,7 +152,7 @@ function actionLabel(item,moving){
   if(item.kind==='stand')return 'Đặt kệ';
   if(item.kind==='fish')return 'Xác nhận thả cá';
   if(item.kind==='plant')return 'Trồng cây';
-  if(item.kind==='substrate')return 'Trải cát';
+  if(item.kind==='substrate')return 'Lưu cát đã rải';
   if(item.kind==='rock')return 'Đặt đá';
   if(item.action==='buyFood')return 'Mở thức ăn vào hũ';
   if(item.action==='insertRootTab')return 'Cắm viên dinh dưỡng';
@@ -169,11 +168,12 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   const room=()=>getState().tanks[session.target];
   function editorControls(){
     return {
-      form:find('[data-setup-form]'),view:find('.placement-view'),place:find('[data-room-mode="place"]'),
+      form:find('[data-setup-form]'),view:find('.placement-view'),
       modes:[...dialog.querySelectorAll('[data-room-mode]')],hint:find('.placement-hint'),angle:find('.placement-angle'),
       support:find('#setup-support'),risk:find('.setup-risk'),error:find('.form-error'),submit:find('[data-act="studio-commit"]'),
       quantity:find('#setup-qty'),sex:find('#setup-sex'),release:find('#setup-release'),filter:find('#setup-filter'),
-      patch:find('#setup-patch'),coverage:find('#setup-coverage')
+      patch:find('#setup-patch'),sandLeft:find('[data-bag-level]'),
+      sandProgress:find('.sand-bag-tools progress'),sandUndo:find('[data-sand-undo]')
     };
   }
   function readOptions(){
@@ -190,14 +190,11 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     }
     if(ui.filter?.value)result.filterId=ui.filter.value;
     if(ui.patch?.value)result.patchKey=ui.patch.value;
-    if(ui.coverage){
-      result.coverage=ui.coverage.value;
-      if(result.coverage==='pour')result.points=session.bag.points;
-    }
+    if(session.bag){result.coverage='pour';result.points=session.bag.points;}
     return result;
   }
   function placementPoint(opts){
-    if(!canPositionItem(session.item.id)||opts.coverage==='full'||opts.coverage==='pour')return null;
+    if(!canPositionItem(session.item.id)||opts.coverage==='pour')return null;
     return session.position;
   }
   function releaseWorld(remember=true){
@@ -224,7 +221,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     session.position={...stand.roomPosition,rotation:stand.roomRotation||0,standId};
   }
   function pointAt(hit){
-    if(!canPositionItem(session.item.id)||session.opts.coverage==='full')return;
+    if(!canPositionItem(session.item.id))return;
     const {item,position}=session;
     if(item.kind==='tank'&&hit.supportId)setSupport(hit.supportId);
     else if(isFurniture(item)){
@@ -236,11 +233,15 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     }
     session.miss=false;
   }
-  function hintText(opts){
+  function hintText(opts,portionsLeft){
     const {item,mode,miss}=session;
-    if(opts.coverage==='full')return 'Cát sẽ phủ toàn bộ đáy hồ.';
     if(mode==='look')return 'Vuốt để nhìn quanh. Chạm sàn để đi tới.';
-    if(opts.coverage==='pour')return miss?'Đưa miệng bịch vào phần đáy hồ đang nhìn thấy.':'Cầm bịch hoặc nhấn giữ trên đáy hồ để đổ. Kéo để rải thành đường, nhấc tay để ngừng.';
+    if(opts.coverage==='pour'){
+      if(!portionsLeft)
+        return 'Bịch đã hết cát. Lưu phần vừa rải hoặc hoàn tác nét cuối.';
+      if(miss)return gripOffset?'Kéo miệng bịch trở vào phía trên đáy hồ.':'Nhấn giữ trực tiếp vào bịch cát để nhấc lên.';
+      return 'Nhấn giữ bịch 3D rồi kéo để rải. Giữ yên để vun thành ụ và nhấc tay để dừng.';
+    }
     if(miss)return isFurniture(item)?'Chạm vào phần sàn hoặc mặt kệ đang nhìn thấy.':'Chạm vào vị trí bên trong hồ đang chọn.';
     if(item.kind==='tank'&&session.position.standId)return 'Hồ đang nằm giữa mặt kệ. Chạm xuống sàn để dời hồ.';
     if(isFurniture(item))return (item.kind==='tank'?'Chạm sàn hoặc kệ để đặt hồ.':'Kéo trên sàn để đặt kệ.')+' Xoay bằng hai ngón.';
@@ -279,7 +280,11 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       stopPour();
       gripOffset=world.grabSandBag?.(cx,cy);
     }
-    const hit=world.pickPlacement(cx+(gripOffset?.dx??0),cy+(gripOffset?.dy??0));
+    if(!gripOffset){
+      if(begin){session.miss=true;queueRefresh();}
+      return;
+    }
+    const hit=world.pickPlacement(cx+gripOffset.dx,cy+gripOffset.dy);
     session.miss=!hit;
     if(hit)pointAt(hit);
     if(begin){
@@ -328,29 +333,20 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         session.preview={position:{x:position.x,z:position.z},supportId,rotation,coverage:opts.coverage,valid:!issue,points:opts.points,pouring:flowing,portionsLeft};
         world.setPreview(session.preview);
       }
-      const full=opts.coverage==='full';
-      if(ui.place&&ui.place.disabled!==full)ui.place.disabled=full;
-      if(full)session.mode='look';
       if(ui.view.dataset.mode!==session.mode){
         for(const button of ui.modes)button.setAttribute('aria-pressed',String(button.dataset.roomMode===session.mode));
         ui.view.dataset.mode=session.mode;
       }
-      setText(ui.hint,hintText(opts));
-      if(ui.coverage){
-        const tools=ui.coverage.closest('.setup-fields').querySelector('.sand-bag-tools');
-        tools.hidden=!handPour;
-        if(handPour){
-          tools.querySelector('progress').value=portionsLeft;
-          setText(tools.querySelector('output'),Math.round(100*portionsLeft/maxSandPortions)+'%');
-          tools.querySelector('button').disabled=!session.bag.canUndo;
-          setText(ui.place,'Rải cát');
-          setText(ui.submit,'Lưu cát đã rải');
-        }else{
-          setText(ui.place,'Đặt vị trí');setText(ui.submit,'Trải cát');
-        }
-      }
+      setText(ui.hint,hintText(opts,portionsLeft));
       if(ui.angle)setText(ui.angle,'Góc '+(Math.round(rotateTo(rotation)*180/Math.PI)%360)+'°');
       updateSupport(state,item,supportId);
+    }
+    if(ui.sandLeft){
+      const label=sandWeightLabel(portionsLeft);
+      setText(ui.sandLeft,label);
+      ui.sandProgress.value=portionsLeft;
+      ui.sandProgress.setAttribute('aria-valuetext',label);
+      ui.sandUndo.disabled=!session.bag.canUndo;
     }
     const riskHTML=opts.quarantine?'':session.riskHTML;
     if(ui.risk&&riskHTML!==session.renderedRisk){ui.risk.innerHTML=riskHTML;session.renderedRisk=riskHTML;}
@@ -458,7 +454,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const stock=entered?'<button type="button" class="room-edit-stock" data-act="studio-edit-stock" title="Bỏ thay đổi chưa lưu và mở kho đồ">'+icon('ShoppingBag',17)+' Kho đồ</button>':'';
     const commitButton='<button type="button" class="primary full" data-act="studio-commit">'+icon('Check',17)+' '+actionLabel(item,moving)+'</button>';
     const footer='<div class="setup-footer">'+(fields?'<div class="setup-fields">'+fields+'</div>':'')+'<p class="form-error" role="status" aria-live="polite"></p>'+commitButton+stock+'</div>';
-    const presentation=showWorld?viewportMarkup(item,header,stock,fields,commitButton):header+footer;
+    const presentation=showWorld?viewportMarkup(item,header,stock,fields,commitButton,!!session.bag):header+footer;
     const classes=showWorld?'setup-dialog spatial-dialog setup-workspace'+(immersiveEdit?' room-placement-dialog':''):'setup-dialog';
     modal('studio-setup','<div data-setup-form>'+presentation+'</div>',classes);
     session.ui=editorControls();
@@ -546,7 +542,6 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       }
       session.miss=false;refreshValidation();world?.focusPreview();return;
     }
-    if(event.target.id==='setup-coverage'){stopPour();pendingPoint=null;session.mode=event.target.value==='full'?'look':'place';}
     if(event.target.closest('[data-setup-form]')){session.opts=readOptions();refreshValidation();}
   });
   dialog.addEventListener('input',event=>{

@@ -189,26 +189,3 @@ export function prepareSandMaterial(mat){
   };
   mat.customProgramCacheKey=()=>key+'-poured-sand';
 }
-
-export function sandSpecimen(id){
-  const dark=id==='sand_dark',group=new THREE.Group(),n=48,rings=15,p=[],colors=[],indices=[];
-  const base=new THREE.Color(dark?0x554f48:0xcfb891);
-  for(let j=0;j<=rings;j++)for(let i=0;i<n;i++){
-    const a=2*Math.PI*i/n,r=j/rings,shape=1+.06*Math.sin(3*a)+.05*Math.cos(7*a);
-    const x=Math.cos(a)*r*.5*shape,z=Math.sin(a)*r*.36*shape;
-    p.push(x,.17*(1-r*r)**2+.006*(1-r)*Math.sin(17*x+8*z),z);
-    const v=.98+.02*Math.sin(i*44.31+j*97.15);colors.push(base.r*v,base.g*v,base.b*v);
-    if(j<rings){const k=j*n+i,next=j*n+(i+1)%n;indices.push(k,next,k+n,next,next+n,k+n);}
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
-  const m=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,vertexColors:true,roughness:.98});
-  m.onBeforeCompile=s=>{
-    s.vertexShader='varying vec2 grainUV;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngrainUV=position.xz;');
-    s.fragmentShader='varying vec2 grainUV;\n'+s.fragmentShader.replace('#include <color_fragment>',[
-      '#include <color_fragment>',
-      'float grit=fract(sin(dot(floor(grainUV*340.),vec2(42.31,71.73)))*9132.53);',
-      'diffuseColor.rgb*=.74+.51*grit;'
-    ].join('\n'));
-  };m.customProgramCacheKey=()=>'loose-sand-grains';
-  group.add(new THREE.Mesh(g,m));return group;
-}

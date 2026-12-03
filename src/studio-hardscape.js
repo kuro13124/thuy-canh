@@ -1,6 +1,6 @@
 const products=[
-  ['sand_pale','Cát suối sáng','substrate',18000,'Layers','Cát mịn vàng nhạt. Cầm bịch rải theo ý muốn và cất phần còn lại trong kho.'],
-  ['sand_dark','Cát đen','substrate',24000,'Layers','Cát hạt tối màu. Rải thành dải, vun thành gò hoặc phủ nền để cắm cây.'],
+  ['sand_pale','Cát suối sáng','substrate',18000,'ShoppingBag','Cát vàng nhạt đóng bịch 1 kg. Cầm bịch rải theo ý muốn rồi cất phần còn lại trong kho.'],
+  ['sand_dark','Cát đen','substrate',24000,'ShoppingBag','Cát hạt tối màu đóng bịch 1 kg. Cầm bịch rải thành dải hoặc giữ tại chỗ để vun gò.'],
   ['rock_slate','Đá phiến','rock',22000,'Shell','Khối đá phiến dẹt với các lớp vân xám.'],
   ['rock_river','Đá cuội suối','rock',14000,'Shell','Viên cuội tròn với bề mặt nhẵn, thích hợp đặt thành từng cụm.']
 ];
@@ -10,6 +10,11 @@ export const hardscapeById=Object.freeze(Object.fromEntries(hardscapeItems.map(i
 
 export const sandPatchRadius=.32;
 export const maxSandPortions=48;
+const sandBagGrams=1000;
+export function sandWeightLabel(portions){
+  if(portions===maxSandPortions)return '1 kg';
+  return Math.round(portions*sandBagGrams/maxSandPortions)+' g';
+}
 export const sandPourRadius=.13;
 export function bedCoordinates(t,x,z){
   const u=(x-t.min.x)/t.size.x,front=t.max.z+t.bow*(1-(2*u-1)**2);

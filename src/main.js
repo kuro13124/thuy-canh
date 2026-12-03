@@ -577,17 +577,18 @@ function studioShopAction(item){
   const action=fitted?'inspect':furniture&&state.inventory?.[item.id]?'studio-setup':'buy';
   return {action,label:fitted?'Đã đặt':action==='studio-setup'?'Đặt vào phòng':'Mua vào kho',symbol:fitted?'Check':action==='studio-setup'?'Layers':'Plus'};
 }
+const studioPrice=item=>money(item.price)+(item.kind==='substrate'?' / bịch 1 kg':'');
 function roomShopRow(item){
   const {action,label,symbol}=studioShopAction(item);
   const art=hasSupplyIcon(item)?icon(item.icon,23):`<img src="${img(item.id)}" alt="" loading="lazy">`;
-  return `<article class="visit-catalog-row"><button class="visit-shop-details" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${art}<span><b>${item.name}</b><small>${money(item.price)}</small></span></button>
+  return `<article class="visit-catalog-row"><button class="visit-shop-details" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${art}<span><b>${item.name}</b><small>${studioPrice(item)}</small></span></button>
     <button class="visit-shop-add" data-act="${action}" data-id="${item.id}" aria-label="${label} · ${item.name}" title="${label}">${icon(symbol,18)}</button></article>`;
 }
 function shopCard(item) {
   if(studio){
     const {action,label,symbol}=studioShopAction(item);
     return `<article class="shop-card item-${item.kind} ${item.color}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${hasSupplyIcon(item)?supplyArt(item):`<img loading="lazy" decoding="async" src="${img(item.id)}" alt="">`}</button>
-      <div class="shop-copy"><div><h2>${item.name}</h2><b class="price">${money(item.price)}</b></div><button class="studio-add" data-act="${action}" data-id="${item.id}" title="${label}" aria-label="${label} · ${item.name}">${icon(symbol,18)}</button></div></article>`;
+      <div class="shop-copy"><div><h2>${item.name}</h2><b class="price">${studioPrice(item)}</b></div><button class="studio-add" data-act="${action}" data-id="${item.id}" title="${label}" aria-label="${label} · ${item.name}">${icon(symbol,18)}</button></div></article>`;
   }
   const owned=ownership(item);
   return `<article class="shop-card ${item.color} item-${item.kind}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name} 360°"><span class="kind-tag">${groupNames[item.kind]}</span><span class="view-model" aria-hidden="true">${icon('Orbit',16)}</span><img loading="lazy" decoding="async" src="${img(item.id)}" alt=""></button>
@@ -872,7 +873,7 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
   const viewWater=sampleTank?ecologyView(sampleTank).water:state.ecology?.water;
   const isFitted=(sampleTank?sampleTank.filterId:state.filterId)===id;
   const flowPercent=isFitted?(viewWater?.flowPercent??100):100;
-  const subtitle=item.kind==='lamp'?`${item.watts} W · ${num(item.kelvin)} K`:item.latin||(item.action==='buyFood'?'Thức ăn cá':groupNames[item.kind]);
+  const subtitle=item.kind==='lamp'?`${item.watts} W · ${num(item.kelvin)} K`:item.kind==='substrate'?'Bịch 1 kg':item.latin||(item.action==='buyFood'?'Thức ăn cá':groupNames[item.kind]);
   const sourceBreeding=sampleTank?ecologyView(sampleTank).breeding:state.ecology?.breeding;
   const groupSex=sourceBreeding?.adults?.find(a=>a.speciesId===id);
   const sex=chosenSex||$('#buy-sex')?.value||(groupSex?.female&&!groupSex.male?'female':'male');
@@ -910,7 +911,7 @@ function renderBuyDialog(id,open=true) {
   if(studio){
     const issue=game.purchaseIssue(id);
     const art=hasSupplyIcon(item)?`<div class="purchase-pic model-art">${supplyArt(item)}</div>`:`<button class="purchase-pic model-art ${item.color}" data-act="inspect" data-id="${id}"><img src="${img(id)}" alt=""><span class="viewer-hint">${icon('Orbit',15)} Xem 360°</span></button>`;
-    const quantity=['tank','stand'].includes(item.kind)?'':'<label class="studio-quantity">Số lượng <input id="studio-buy-count" type="number" inputmode="numeric" min="1" step="1" value="1"></label>';
+    const quantity=['tank','stand'].includes(item.kind)?'':`<label class="studio-quantity">${item.kind==='substrate'?'Số bịch 1 kg':'Số lượng'} <input id="studio-buy-count" type="number" inputmode="numeric" min="1" step="1" value="1"></label>`;
     const contents=art+`<div class="purchase-copy"><h2 id="dialog-title">${item.name}</h2><p>${item.description}</p>${socialNote(id)}${quantity}
       <div class="purchase-price"><span>Thành tiền</span><b id="studio-total">${money(item.price)}</b></div>
       <p>${issue?esc(issue):item.action==='buyFood'?'Mua xong, mở gói từ kho hoặc từ nút Cho ăn của hồ.':'Mua vào kho. Bạn chọn hồ và vị trí khi bố trí.'}</p><p class="form-error" role="alert"></p>
@@ -1236,7 +1237,8 @@ document.addEventListener('click',async e=>{
       const count=Number($('#studio-buy-count')?.value??1);
       await game.buyStock(id,count);
       if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}else dialog.close();
-      showToast(`Đã thêm ${num(count)} × ${items[id].name.toLowerCase()} vào kho.`);return;
+      const item=items[id];
+      showToast(`Đã thêm ${num(count)}${item.kind==='substrate'?' bịch ':' × '}${item.name.toLowerCase()} vào kho.`);return;
     }
     await game.buy(id,undefined,dialog.dataset.targetTank||null,dialog.dataset.targetFilter||null,dialog.dataset.buyRisks,$('#buy-sex')?.value,true,$('#buy-quarantine')?.checked===true);
     dialog.close();playBubbles();showToast(items[id].kind==='media'?'Đã đặt một phần Matrix vào ngăn lọc.':'Đã mua '+items[id].name.toLocaleLowerCase('vi')+'.');
