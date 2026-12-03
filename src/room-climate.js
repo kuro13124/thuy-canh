@@ -10,9 +10,17 @@ export function indoorTarget(outside,season){
   return Math.round(clamp(23+(outside-23)*.68+(seasonal[season]??0),12,35)*10)/10;
 }
 
+export function indoorHumidity(outside){
+  return Math.round(clamp(52+(outside-52)*.55,32,77));
+}
+
+export function humidityEvaporation(humidity=52){
+  return 1+(.52-humidity/100)*1.2;
+}
+
 export function coordinatesForForecast(latitude,longitude){
   if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180)
-    throw new Error('Không đọc được khu vực. Hãy chọn khu vực trong danh sách.');
+    throw new Error('Không đọc được vị trí từ thiết bị.');
   return {latitude:Math.round(latitude*10)/10,longitude:Math.round(longitude*10)/10};
 }
 

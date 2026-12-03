@@ -187,7 +187,13 @@ function applyHistory(history,events,now,rejectFuture,studio) {
     else if(event.type==='studioWeather'){
       if(!studio||!(event.ambient===null||Number.isFinite(event.ambient)&&event.ambient>=12&&event.ambient<=35))
         throw new Error('Nhiệt độ phòng không hợp lệ.');
-      const next=event.ambient===null?null:{target:event.ambient,until:tankTime+weatherLifetime,at:tankTime};
+      const {until,humidity}=event;
+      if(until!==undefined&&(!Number.isSafeInteger(until)||until<=time||until>time+weatherLifetime))
+        throw new Error('Thời hạn bản tin không hợp lệ.');
+      if(humidity!==undefined&&(!Number.isInteger(humidity)||humidity<32||humidity>77))
+        throw new Error('Độ ẩm phòng không hợp lệ.');
+      const next=event.ambient===null?null:{target:event.ambient,until:until??tankTime+weatherLifetime,at:tankTime,
+        ...(humidity===undefined?{}:{humidity})};
       for(const room of [...Object.values(state.tanks),...Object.values(state.storedTanks)]){
         advanceTankEcology(room,tankTime);
         room.roomWeather=next;
@@ -832,8 +838,9 @@ export function createGameStore({
     selectTank(tankId,requestId) {
       return change(requestId,()=>({type:'selectTank',tankId}));
     },
-    setRoomWeather(ambient,requestId){
-      return change(requestId,()=>({type:'studioWeather',ambient}));
+    setRoomWeather(ambient,requestId,climate){
+      return change(requestId,()=>({type:'studioWeather',ambient,
+        ...(climate?{until:climate.until,humidity:climate.humidity}:{})}));
     },
     changeLamp(setting,value,expectedTankId,expectedLampId,requestId) {
       return change(requestId,state=>{

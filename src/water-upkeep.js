@@ -3,7 +3,7 @@ import {coverTransmissionPercent as transmission,illuminatedHours,lampFactor,lig
 import {setWaterSource,topOffMinerals,mixPouredMinerals} from './mineral-water.js';
 import {thermalGoal} from './aquarium-workshop.js';
 import {roomFootprints} from './studio-room-layout.js';
-import {activeRoomWeather} from './room-climate.js';
+import {activeRoomWeather,humidityEvaporation} from './room-climate.js';
 
 const HOUR=3_600_000;
 const ROOM_TEMP=22;
@@ -170,7 +170,8 @@ export function upkeepInterval(tank,flow,load,decay,from=tank.environment.cursor
   const [usualLow,usualHigh]=tank.workshop?[16,32]:[ROOM_TEMP,30];
   const temp=band(u.temperature,heat,1,weather||u.temperature<usualLow?12:usualLow,
     weather||u.temperature>usualHigh?35:usualHigh);
-  const evaporation=(.059+.002*(temp.value-ROOM_TEMP)+.012*flow)/Math.sqrt(itemsById[tank.id].capacity/6);
+  const evaporation=(.059+.002*(temp.value-ROOM_TEMP)+.012*flow)*humidityEvaporation(weather?.humidity)/
+    Math.sqrt(itemsById[tank.id].capacity/6);
   const filmRate=.038+.046*Math.min(2,load)+.095*decay-.020*flow-(u.skimmerOn?1.2:0);
   const film=band(u.film,filmRate,10,0,100);
   const scaleRate=coverRate(tank),cover=band(u.coverScale,scaleRate,10,0,100);

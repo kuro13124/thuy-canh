@@ -1,12 +1,7 @@
-import {coordinatesForForecast,daylightFromClock,indoorTarget,roomSeason,seasonNames,weatherLifetime} from './room-climate.js';
+import {coordinatesForForecast,daylightFromClock,indoorHumidity,indoorTarget,roomSeason,seasonNames,weatherLifetime} from './room-climate.js';
 import {exteriorNames,readExterior,saveExterior} from './room-exterior.js';
 
-export const weatherCities={
-  hanoi:{name:'Hà Nội',latitude:21,longitude:105.8},
-  danang:{name:'Đà Nẵng',latitude:16.1,longitude:108.2},
-  hcm:{name:'TP. Hồ Chí Minh',latitude:10.8,longitude:106.7},
-};
-const key='thuy-canh.local-weather';
+const key='thuy-canh.location-weather.v1';
 const interval=30*60_000;
 const forecastUrl='https://api.open-meteo.com/v1/forecast';
 const number=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:1});
@@ -24,131 +19,166 @@ function recognizedTimezone(timeZone){
   if(typeof timeZone!=='string'||!timeZone)return '';
   try{return new Intl.DateTimeFormat('en',{timeZone}).resolvedOptions().timeZone;}catch{return '';}
 }
-function readStorage(){
+function readStorage(platform){
   try{
-    const data=JSON.parse(localStorage.getItem(key));
+    const data=JSON.parse(platform.localStorage.getItem(key));
     if(!data?.place)return {};
     const {latitude,longitude}=coordinatesForForecast(data.place.latitude,data.place.longitude);
-    const city=Object.hasOwn(weatherCities,data.place.city)?data.place.city:'';
     const cached=data.forecast;
-    const forecast=cached&&['outside','cloud','code','ambient','fetched'].every(field=>Number.isFinite(cached[field]))?
+    const forecast=cached&&['outside','cloud','code','ambient','humidity','fetched'].every(field=>Number.isFinite(cached[field]))?
       {...cached,timezone:recognizedTimezone(cached.timezone)}:null;
-    return {place:{latitude,longitude,city},forecast};
+    return {place:{latitude,longitude},forecast};
   }catch{return {};}
 }
 
-export function createRoomWeather({apply,changed}){
-  let {place,forecast}=readStorage(),pending=false,status='',request=null,nextRefresh=0;
+export function createRoomWeather({apply,changed,platform=globalThis,now=Date.now}){
+  let {place,forecast}=readStorage(platform);
+  let allowed=false,applied=false,pending='',status='',request=null,nextRefresh=0,permission=null,lastPermission;
   let exterior=readExterior();
+  const fresh=(at=now())=>forecast&&at>=forecast.fetched&&at-forecast.fetched<weatherLifetime;
+  const announce=()=>changed(view());
+  const canLocate=()=>!!(platform.isSecureContext&&platform.navigator?.geolocation);
   function store(){
-    try{if(place)localStorage.setItem(key,JSON.stringify({place,forecast}));else localStorage.removeItem(key);}catch{}
+    try{
+      if(place)platform.localStorage.setItem(key,JSON.stringify({place,forecast}));
+      else platform.localStorage.removeItem(key);
+    }catch{}
   }
-  function view(now=Date.now()){
-    const stale=forecast&&now-forecast.fetched>=weatherLifetime;
-    const report=!stale?forecast:null;
-    const timezone=forecast?.timezone||(place?.city?'Asia/Ho_Chi_Minh':'');
+  function view(at=now()){
+    const report=allowed&&applied&&fresh(at)?forecast:null;
+    const timezone=report?.timezone??'';
     const zone=timezone?{timeZone:timezone}:{};
-    const date=new Intl.DateTimeFormat('vi-VN',{...zone,dateStyle:'short',timeStyle:'short'}).format(now);
-    const month=Number(new Intl.DateTimeFormat('en',{month:'numeric',...zone}).format(now));
+    const date=new Intl.DateTimeFormat('vi-VN',{...zone,dateStyle:'short',timeStyle:'short'}).format(at);
+    const month=Number(new Intl.DateTimeFormat('en',{month:'numeric',...zone}).format(at));
     const season=roomSeason(month,place?.latitude??10.8,place?.longitude??106.7);
-    const light=daylightFromClock(now,report,timezone);
+    const light=daylightFromClock(at,report,timezone);
     const condition=report?weatherName(report.code):'';
-    return {place,report,season,date,light,cloud:report?report.cloud/100:.2,condition,at:now,exterior,
+    return {report,season,date,light,cloud:report?report.cloud/100:.2,condition,at,exterior,
+      ready:!!report,canLocate:canLocate(),canRefresh:allowed&&!!place,pending:!!pending,
       rainy:condition==='Mưa'||condition==='Dông',
-      status:status||(stale?'Bản tin đã quá 6 giờ. Nhiệt độ dùng chế độ thủ công.':''),pending};
+      status:status||(allowed&&forecast&&!fresh(at)?'Bản tin đã hết hạn. Hãy kết nối mạng để cập nhật thời tiết.':'')};
+  }
+  function begin(step,message){
+    pending=step;status=message;request=new AbortController();
+    announce();
+    return request;
+  }
+  function end(token,message=''){
+    if(request!==token)return;
+    request=null;pending='';status=message;announce();
+  }
+  function revoke(clear=false){
+    request?.abort();request=null;pending='';allowed=false;applied=false;
+    if(clear){place=null;forecast=null;store();}
+    status='Hãy bật quyền vị trí cho Thủy Cảnh trong cài đặt thiết bị hoặc trình duyệt rồi thử lại.';
+    announce();
+  }
+  async function restore(){
+    allowed=true;
+    if(!fresh())return refresh(true);
+    const token=begin('restore','Đang mở bản tin đã lưu…');
+    try{
+      await apply(forecast);
+      if(request===token)applied=true;
+      end(token);
+    }catch{
+      end(token,'Chưa áp dụng được thời tiết. Hãy thử cập nhật lại.');
+    }
   }
   async function refresh(force=false){
-    const now=Date.now();
-    if(!place||pending||!force&&(now<nextRefresh||forecast&&now-forecast.fetched<interval))return;
-    pending=true;status='Đang lấy thời tiết…';nextRefresh=now+interval;
-    const controller=request=new AbortController();
+    const at=now();
+    if(!allowed||!place||pending||!force&&(at<nextRefresh||fresh(at)&&at-forecast.fetched<interval))return;
+    const controller=begin('forecast','Đang lấy thời tiết…');
+    nextRefresh=at+interval;
     const location=place,timer=setTimeout(()=>controller.abort(),12_000);
-    changed();
     try{
       const params=new URLSearchParams({
         latitude:String(location.latitude),longitude:String(location.longitude),
-        current:'temperature_2m,cloud_cover,weather_code',daily:'sunrise,sunset',
+        current:'temperature_2m,relative_humidity_2m,cloud_cover,weather_code',daily:'sunrise,sunset',
         timeformat:'unixtime',timezone:'auto',forecast_days:'2',
       });
-      const response=await fetch(forecastUrl+'?'+params,{signal:controller.signal,credentials:'omit',cache:'no-store'});
+      const response=await platform.fetch(forecastUrl+'?'+params,{signal:controller.signal,credentials:'omit',cache:'no-store'});
       if(!response.ok)throw new Error('Forecast unavailable');
       const data=await response.json(),reading=data.current;
-      if(!Number.isFinite(reading?.temperature_2m)||!Number.isFinite(reading?.cloud_cover)||!Number.isInteger(reading?.weather_code))
+      if(!Number.isFinite(reading?.temperature_2m)||!Number.isFinite(reading?.cloud_cover)||!Number.isInteger(reading?.weather_code)||
+         !Number.isFinite(reading?.relative_humidity_2m))
         throw new Error('Incomplete forecast');
-      const fetched=Date.now(),timezone=recognizedTimezone(data.timezone);
+      const fetched=now(),timezone=recognizedTimezone(data.timezone);
       const zone=timezone?{timeZone:timezone}:{};
       const month=Number(new Intl.DateTimeFormat('en',{month:'numeric',...zone}).format(fetched));
       const season=roomSeason(month,location.latitude,location.longitude);
       const days=data.daily;
       const updated={outside:reading.temperature_2m,cloud:Math.max(0,Math.min(100,reading.cloud_cover)),code:reading.weather_code,
         sunrise:Number(days?.sunrise?.[0])*1000||0,sunset:Number(days?.sunset?.[0])*1000||0,
-        ambient:indoorTarget(reading.temperature_2m,season),fetched,timezone};
+        ambient:indoorTarget(reading.temperature_2m,season),humidity:indoorHumidity(reading.relative_humidity_2m),fetched,timezone};
       if(request!==controller)return;
-      await apply(updated.ambient);
+      await apply(updated);
       if(request!==controller)return;
-      forecast=updated;store();status='';
+      forecast=updated;applied=true;store();end(controller);
     }catch{
-      if(request===controller)status=forecast&&Date.now()-forecast.fetched<weatherLifetime?
-        'Mạng chưa cập nhật được. Đang dùng bản tin gần nhất.':'Chưa lấy được thời tiết. Nhiệt độ dùng chế độ thủ công.';
+      end(controller,view().ready?'Chưa cập nhật được. Game đang dùng bản tin gần nhất.':
+        'Chưa lấy được thời tiết. Hãy kiểm tra kết nối mạng rồi thử lại.');
     }finally{
       clearTimeout(timer);
-      if(request===controller){request=null;pending=false;changed();}
     }
   }
-  async function use(location){
-    const next={...coordinatesForForecast(location.latitude,location.longitude),city:location.city??''};
-    if(!place||place.latitude!==next.latitude||place.longitude!==next.longitude){
-      request?.abort();request=null;pending=false;forecast=null;
-      place=next;store();
-      await apply(null);
-      if(place!==next)return;
-    }else{place=next;store();}
-    return refresh(true);
-  }
-  function locate(){
+  async function locate(){
     if(pending)return;
-    if(!globalThis.isSecureContext||!navigator.geolocation){
-      status='Vị trí tự động cần ứng dụng hoặc trang HTTPS. Bạn có thể chọn khu vực bên dưới.';changed();return;
+    if(!canLocate()){
+      status='Hãy mở game trong ứng dụng Android hoặc trên trang HTTPS để cấp vị trí.';announce();return;
     }
-    pending=true;status='Đang chờ vị trí…';changed();
-    const token=request=new AbortController();
-    navigator.geolocation.getCurrentPosition(point=>{
+    const token=begin('location','Đang chờ vị trí từ thiết bị…');
+    try{
+      const {coords}=await new Promise((resolve,reject)=>platform.navigator.geolocation.getCurrentPosition(resolve,reject,
+        {enableHighAccuracy:false,timeout:15_000,maximumAge:5*60_000}));
       if(token!==request)return;
-      pending=false;request=null;
-      void use(point.coords).catch(()=>{status='Chưa lưu được khu vực.';changed();});
-    },()=>{
+      const next=coordinatesForForecast(coords.latitude,coords.longitude);
+      if(!place||place.latitude!==next.latitude||place.longitude!==next.longitude){
+        place=next;forecast=null;applied=false;store();
+      }
+      request=null;pending='';status='';
+      if(!allowed||!applied)return restore();
+      return refresh(true);
+    }catch(error){
       if(token!==request)return;
-      pending=false;request=null;status='Chưa có vị trí. Bạn có thể chọn khu vực bên dưới.';changed();
-    },{enableHighAccuracy:false,timeout:12_000,maximumAge:30*60_000});
+      if(error?.code===1){revoke(true);return;}
+      end(token,'Chưa đọc được vị trí. Hãy bật định vị trên thiết bị rồi thử lại.');
+    }
   }
-  async function disable(){
-    request?.abort();request=null;pending=false;place=null;forecast=null;store();
-    await apply(null);status='';changed();
+  function checkPermission(){
+    let state=permission?.state;
+    if(platform.AquaSaveAndroid?.locationAccess){
+      state=platform.AquaSaveAndroid.locationAccess()?'granted':'prompt';
+    }
+    const before=lastPermission;lastPermission=state;
+    if(state==='denied'){if(before!==state||allowed||place)revoke(true);return;}
+    if(state==='prompt'&&before==='granted'&&allowed){revoke();return;}
+    if(state==='granted'&&canLocate()&&place&&!allowed&&!pending)return restore();
   }
-  return {view,refresh,use,locate,disable,chooseExterior(id){
+  async function start(){
+    try{
+      permission=await platform.navigator?.permissions?.query({name:'geolocation'});
+      permission?.addEventListener?.('change',checkPermission);
+    }catch{}
+    return checkPermission();
+  }
+  return {view,refresh,locate,start,checkPermission,chooseExterior(id){
     if(id===exterior||!saveExterior(id))return;
-    exterior=id;changed();
+    exterior=id;announce();
   }};
 }
 
 const row=(title,value)=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>';
 export function weatherPanel(view){
-  const {place,report,condition,season,date,status,pending,exterior}=view;
-  const area=place?.city?weatherCities[place.city].name:'Vị trí gần đúng';
+  const {report,condition,season,date,status,pending,exterior}=view;
   const disabled=pending?' disabled':'';
-  const cityOptions=Object.entries(weatherCities).map(([id,city])=>
-    '<option value="'+id+'"'+(place?.city===id?' selected':'')+'>'+city.name+'</option>').join('');
   const landscapes=Object.entries(exteriorNames).map(([id,name])=>
     '<button class="small-button" data-act="studio-exterior" data-id="'+id+'" aria-pressed="'+(id===exterior)+'">'+name+'</button>').join('');
   return '<div class="window-landscapes" role="group" aria-label="Cảnh ngoài cửa sổ"><h3>Cảnh ngoài cửa sổ</h3>'+landscapes+'</div>'+
     '<dl class="weather-readings habitat-readings">'+row('Ngày giờ',date)+row('Mùa trong game',seasonNames[season])+
-    (place?row('Khu vực',area):'')+
-    (report?row('Ngoài cửa sổ',condition+' · '+temperature(report.outside))+row('Nhiệt độ phòng mục tiêu',temperature(report.ambient)):'')+
-    '</dl><p class="setup-help">Chỉ gửi tọa độ làm tròn tới Open-Meteo sau khi bạn chọn dùng vị trí. Game đọc ngày giờ từ thiết bị.</p>'+
-    '<div class="life-actions"><button class="small-button" data-act="studio-weather-locate"'+disabled+'>Dùng vị trí của tôi</button>'+
-    (place?'<button class="small-button" data-act="studio-weather-refresh"'+disabled+'>Cập nhật thời tiết</button>'+
-      '<button class="small-button" data-act="studio-weather-off">Tắt thời tiết thật</button>':'')+'</div>'+
-    '<form id="studio-weather-city" class="workshop-form"><label class="setup-field">Hoặc chọn khu vực<select name="city">'+cityOptions+
-    '</select></label><button class="small-button" type="submit"'+disabled+'>Dùng khu vực này</button></form>'+
+    (report?row('Ngoài cửa sổ',condition+' · '+temperature(report.outside))+
+      row('Phòng mô phỏng',temperature(report.ambient)+' · Độ ẩm '+report.humidity+'%'):'')+
+    '</dl><div class="life-actions"><button class="small-button" data-act="studio-weather-locate"'+disabled+'>Cập nhật vị trí</button>'+
+    '<button class="small-button" data-act="studio-weather-refresh"'+disabled+'>Cập nhật thời tiết</button></div>'+
     '<p class="form-error" role="status">'+status+'</p><small>Dữ liệu thời tiết từ Open-Meteo · CC BY 4.0</small>';
 }

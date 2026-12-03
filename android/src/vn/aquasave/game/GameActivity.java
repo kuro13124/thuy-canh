@@ -258,6 +258,11 @@ public final class GameActivity extends Activity {
     }
 
     private final class GameBridge {
+        @JavascriptInterface public boolean locationAccess() {
+            return edition == AppEdition.STUDIO
+                    && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        }
+
         @JavascriptInterface public void setRoomImmersive(boolean entered) {
             if (edition == AppEdition.STUDIO) runOnUiThread(() -> setRoomMode(entered));
         }

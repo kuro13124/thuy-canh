@@ -1,5 +1,31 @@
 /* The catalog and care pages share the shell's surfaces. Keep the material
    on controls and sheets; repeated products use an inexpensive solid surface. */
+.studio .location-gate {
+  width:min(100% - 32px,510px);min-height:100dvh;margin:0 auto;
+  padding:16px 0;display:grid;align-items:center;
+  padding-block:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom));
+}
+.studio :is(#app,.location-gate,#location-web)[hidden] {display:none;}
+.studio .location-card {
+  position:relative;display:grid;gap:13px;padding:clamp(22px,5vw,34px);
+  border:1px solid #d9f6ff3b;border-radius:30px;
+  background:radial-gradient(ellipse at top left,#5ca5b844,transparent 68%),#243a52de;
+  box-shadow:inset 0 1px 0 #f0fbff3d,0 24px 65px #0815286b;color:#edf7fc;
+}
+.studio .location-brand {
+  display:grid;place-items:center;width:50px;height:50px;border-radius:15px;
+  color:#b4f5f3;background:#7addf226;border:1px solid #d9f6ff3d;box-shadow:inset 0 1px #d9f6ff3d;
+}
+.studio .location-card h1 {margin:0;font-size:clamp(25px,5vw,34px);letter-spacing:-.045em;line-height:1.12;}
+.studio .location-card p {margin:0;color:#dbe9f2;line-height:1.5;font-size:15px;}
+.studio .location-card .primary,.studio #location-web {justify-self:start;min-height:46px;}
+.studio .location-card small {color:#b0c7d7;font-size:12px;line-height:1.5;}
+.studio .location-card #location-status {font-size:13px;color:#ffddad;}
+.studio #location-status:empty {display:none;}
+@media (orientation:landscape) and (max-height:410px) {
+  .studio .location-card {padding:18px 24px;gap:9px;}
+  .studio .location-brand {width:38px;height:38px;}
+}
 .studio .catalog-tools {
   display:flex;align-items:center;gap:10px;margin:0 0 16px;min-width:0;
 }

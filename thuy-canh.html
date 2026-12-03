@@ -9,7 +9,18 @@
   <title>Thủy Cảnh · Phòng nuôi cá</title>
 </head>
 <body>
-  <div id="app"><div class="boot-note" role="status">Đang mở phòng nuôi cá…</div></div>
+  <main class="location-gate" id="location-gate" aria-labelledby="location-heading">
+    <section class="location-card">
+      <div class="location-brand" aria-hidden="true"></div>
+      <h1 id="location-heading">Cần vị trí để vào phòng</h1>
+      <p>Thủy Cảnh dùng thời tiết nơi bạn ở để mô phỏng ánh sáng ngoài cửa sổ, nhiệt độ nước và tốc độ bay hơi trong hồ.</p>
+      <button class="primary" type="button" id="required-location">Cấp quyền vị trí</button>
+      <a class="small-button" id="location-web" href="https://kuro13124.github.io/thuy-canh/" hidden>Mở Thủy Cảnh trên web</a>
+      <p id="location-status" role="status" aria-live="polite"></p>
+      <small>Game chỉ gửi tọa độ làm tròn đến Open-Meteo và lưu khu vực trên thiết bị. Lần đầu vào cần kết nối mạng.</small>
+    </section>
+  </main>
+  <div id="app" hidden><div class="boot-note" role="status">Đang mở phòng nuôi cá…</div></div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/src/main.js"></script>

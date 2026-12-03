@@ -31,9 +31,9 @@ export function workshopPanel(state,tank){
     </section>
     <section class="panel"><h2>Nhiệt độ và oxy</h2>
       <p>Nước <strong>${eco.upkeep.temperature} °C</strong> · Oxy ${eco.water.oxygen}/100</p>
-      ${liveClimate?'<p>Phòng đang theo thời tiết · mục tiêu '+liveClimate.target.toLocaleString('vi-VN')+' °C.</p>':''}
+      ${liveClimate?'<p>Phòng đang theo thời tiết · mục tiêu '+liveClimate.target.toLocaleString('vi-VN')+' °C'+
+        (liveClimate.humidity?' · độ ẩm '+liveClimate.humidity+'%':'')+'.</p>':''}
       <button type="button" class="small-button" data-act="studio-weather">Thời tiết và mùa</button>
-      ${form('setRoomClimate',select(liveClimate?'Nhiệt độ dự phòng':'Nhiệt độ phòng','value',{winter:'Mùa lạnh · 17 °C',indoor:'Trong nhà · 22 °C',summer:'Mùa nóng · 31 °C'},view.climate??'indoor'),liveClimate?'Lưu mức dự phòng':'Đổi nhiệt độ phòng')}
       <div class="life-actions">${view.hasChiller?form('setChiller',select('Chiller','value',temperatureOptions,view.chillerTarget??'off'),'Chỉnh chiller'):supply('chiller','supply_chiller',state)}
       ${eco.upkeep.hasHeater?form('setHeater',select('Máy sưởi','value',{off:'Tắt',...options([22,23,24,25,26,27,28,29,30])},eco.upkeep.heaterTarget??'off'),'Chỉnh sưởi'):supply('máy sưởi','supply_heater',state)}</div>
       ${warnings.length?`<ul>${warnings.map(w=>`<li>${itemsById[w.id].name} · ${w.min}–${w.max} °C${w.stress?' · stress nhiệt '+w.stress+'/100':''}${w.oxygen?' · oxy thấp':''}</li>`).join('')}</ul>`:''}
