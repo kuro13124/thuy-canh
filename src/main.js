@@ -29,6 +29,7 @@ import {workshopPanel} from './aquarium-workshop-panel.js';
 import {diets} from './aquarium-workshop.js';
 import {createRoomWeather,weatherPanel} from './studio-weather.js';
 import {weatherLifetime} from './room-climate.js';
+import {tankFilmFaces,tankFilmBit} from './tank-film.js';
 import {setTankPump,rinseTankFilter,changeTankWater,primeTankCycle} from './water.js';
 import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView} from './ecology.js';
 import {mountStudioRoom} from './studio-world.js';
@@ -471,6 +472,21 @@ function refreshRoomWeather(view=localWeather.view(),updatePanel=true){
 function showRoomWeather(view=localWeather.view()){
   modal('studio-weather',modalHeading('Clock','Thời tiết và mùa','Phòng nuôi cá')+weatherPanel(view),'weather-modal');
 }
+function showTankFilm(){
+  const id=state.activeTankId,tank=state.tanks[id];
+  if(!tank)return;
+  const panes=Object.entries(tankFilmFaces).map(([face,{label,bit}])=>
+    `<button type="button" class="small-button" data-act="studio-film-toggle" data-id="${face}" aria-pressed="${Boolean(tank.blackFilm&bit)}"><span class="film-swatch" aria-hidden="true"></span>${label}</button>`);
+  modal('studio-tank-film',modalHeading('Layers','Đề-can đen',items[id].name)+
+    `<div class="film-faces" role="group" aria-label="Mặt kính">${panes.join('')}</div><p class="form-error" role="status"></p>`,'film-modal');
+  dialog.dataset.filmTank=id;
+}
+function syncTankFilmDialog(){
+  const id=dialog.dataset.filmTank,tank=state.tanks[id];
+  if(!tank||id!==state.activeTankId){dialog.close();return;}
+  for(const button of dialog.querySelectorAll('[data-act="studio-film-toggle"]'))
+    button.setAttribute('aria-pressed',String(Boolean(tank.blackFilm&tankFilmBit(button.dataset.id))));
+}
 function clearRoomItem(){
   const bar=$('.room-picked');
   if(bar)bar.hidden=true;
@@ -494,6 +510,7 @@ function syncVisitTarget(){
   const slot=$('#visit-tank');if(!slot)return;
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
   $('.room-visit-water [data-act="studio-water-add"]').hidden=!state.hasTank;
+  $('.room-visit-tools [data-act="studio-tank-film"]').hidden=!state.hasTank;
   syncVisitLight();
 }
 function syncVisitLight(){
@@ -755,6 +772,7 @@ function refresh(s) {
   else if(studio&&route==='bo-tri'){aquarium?.setState(s);renderStudioInventory();}
   else if(route==='nhat-ky')renderHistory();
   if(studio&&modalKind==='studio-setup')setup.refreshValidation();
+  if(modalKind==='studio-tank-film')syncTankFilmDialog();
   if(modalKind==='studio-water')updateWaterPour($('#studio-water-pour'));
   if(modalKind==='move'){
     if(dialog.dataset.fromTank!==s.activeTankId||!s.fish.length)dialog.close();else movePreview();
@@ -963,7 +981,8 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
     ${placeAction}<div class="spec-controls">${group.length>1?`<div class="spec-page"><button class="small-button" aria-label="Mẫu trước" data-act="inspect" data-id="${neighbor(-1)}">‹</button><span>${n+1} / ${group.length}</span><button class="small-button" aria-label="Mẫu kế" data-act="inspect" data-id="${neighbor(1)}">›</button></div>`:'<span></span>'}
     <button class="small-button" data-act="${owned&&(!studio||['tank','stand'].includes(item.kind))?'close':'buy'}" data-id="${id}">${owned&&(!studio||['tank','stand'].includes(item.kind))?'Đóng':`Mua · ${money(item.price)}`}</button></div></div>`,'viewer-modal');
   dialog.dataset.backTo=sampleId||'';dialog.dataset.inspected=id;
-  viewer=mountItemViewer($('#specimen'),item,{matrixCount:demonstrate?1:matrix,flowPercent,sex,withStand:!studio});
+  viewer=mountItemViewer($('#specimen'),item,{matrixCount:demonstrate?1:matrix,flowPercent,sex,withStand:!studio,
+    blackFilm:studio?state.tanks[id]?.blackFilm:0});
   if(item.kind==='filter')previewWaterSound(id,flowPercent);
 }
 function standFitDetails(item){
@@ -1230,6 +1249,11 @@ document.addEventListener('click',async e=>{
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-water-add'){showWaterPour();return;}
     if(act==='studio-weather'){showRoomWeather();return;}
+    if(act==='studio-tank-film'){showTankFilm();return;}
+    if(act==='studio-film-toggle'){
+      await perform(()=>game.setTankFilm(dialog.dataset.filmTank,id,button.getAttribute('aria-pressed')!=='true'));
+      return;
+    }
     if(act==='studio-exterior'){localWeather.chooseExterior(id);return;}
     if(act==='studio-weather-locate'){void localWeather.locate();return;}
     if(act==='studio-weather-refresh'){void localWeather.refresh(true);return;}

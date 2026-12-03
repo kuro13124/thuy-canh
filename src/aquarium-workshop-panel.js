@@ -38,6 +38,9 @@ export function workshopPanel(state,tank){
       ${eco.upkeep.hasHeater?form('setHeater',select('Máy sưởi','value',{off:'Tắt',...options([22,23,24,25,26,27,28,29,30])},eco.upkeep.heaterTarget??'off'),'Chỉnh sưởi'):supply('máy sưởi','supply_heater',state)}</div>
       ${warnings.length?`<ul>${warnings.map(w=>`<li>${itemsById[w.id].name} · ${w.min}–${w.max} °C${w.stress?' · stress nhiệt '+w.stress+'/100':''}${w.oxygen?' · oxy thấp':''}</li>`).join('')}</ul>`:''}
     </section>
+    <section class="panel"><h2>Kính hồ</h2>
+      <button type="button" class="small-button" data-act="studio-tank-film">Đề-can đen</button>
+    </section>
     <section class="panel"><h2>Bơm, đường ống và vi sinh</h2>
       ${filter?`<p>${filter.name} · ${eco.water.turnover} vòng/giờ · Vi sinh ${eco.water.maturity}%</p>
         <div class="life-actions">${button(view.power===false?'Cấp điện lại':'Giả lập mất điện','switchSupplyPower',view.power===false)}

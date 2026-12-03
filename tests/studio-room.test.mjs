@@ -5,6 +5,7 @@ import {Box3,Vector3} from 'three';
 import {roomPlacementIssue,roomSuggestedPoint,roomFootprints,ROOM_WIDTH,ROOM_DEPTH} from '../src/studio-room-layout.js';
 import {studioStands,standDesigns,standSupportsTank,tankBase} from '../src/stand-specs.js';
 import {modelStand} from '../src/stand-models.js';
+import {tankFilmBit} from '../src/tank-film.js';
 
 const now=()=>new Date('2026-12-02T04:00:00.000Z');
 const key='thuy-canh.habitat.v1';
@@ -16,6 +17,32 @@ const place=(g,id,point)=>g.placeFromInventory(id,id,point);
 const move=(g,id,point)=>g.repositionItem(id,id,point);
 const collect=(g,id)=>g.recoverItem(id,id);
 const f=(x,z,rotation=0)=>({x,z,rotation});
+
+test('black film belongs to each installed tank, with independent faces and backup persistence',async()=>{
+  const memory=new Map(),g=store(memory);
+  for(const [id,point] of [['tank',f(.3,.45)],['tank_bow',f(.69,.5)]]){
+    await g.buy(id);await place(g,id,point);
+  }
+  await g.setTankFilm('tank_bow','front',true);
+  await g.setTankFilm('tank_bow','back',true);
+  await g.setTankFilm('tank_bow','front',false);
+  await assert.rejects(g.setTankFilm('tank','left',true),/chọn lại hồ/);
+  await assert.rejects(g.setTankFilm('tank_bow','top',true),/Mặt kính/);
+  await assert.rejects(g.setTankFilm('tank_bow','back','true'),/trạng thái/);
+  await g.selectTank('tank');
+  await g.setTankFilm('tank','left',true);
+  await g.setTankFilm('tank','bottom',true);
+  await collect(g,'tank');
+  await place(g,'tank',f(.33,.65,Math.PI/2));
+  const restored=store(memory).getState(),backup=store();
+  assert.equal(restored.tanks.tank.blackFilm,tankFilmBit('left')|tankFilmBit('bottom'));
+  assert.equal(restored.tanks.tank_bow.blackFilm,tankFilmBit('back'));
+  await backup.importSave(g.exportSave());
+  assert.deepEqual(backup.getState().tanks,restored.tanks);
+  const forged=JSON.parse(g.exportSave());
+  forged.events.find(event=>event.type==='studioTankFilm').face='__proto__';
+  await assert.rejects(backup.importSave(JSON.stringify(forged)));
+});
 
 test('independent furniture purchases, floor placement, rotated support, detach and return to stock',async()=>{
   const cache=new Map(),g=store(cache);

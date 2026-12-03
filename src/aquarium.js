@@ -7,7 +7,8 @@ import { mountFixture, fixtureMaterials, fixtureIllumination, powerFixture, acti
 import { tankEffects } from './aquatic-effects.js';
 import { createFilterFlow } from './water-flow.js';
 import { waterEquipment } from './water-visuals.js';
-import {aquariumGlass,waterBackground,waterVolume,waterSurfaceMaterial} from './tank-optics.js';
+import {aquariumGlass,waterBackground,waterHaze,waterVolume,waterSurfaceMaterial} from './tank-optics.js';
+import {mountTankFilm} from './tank-film-visual.js';
 import { socialProfile,shoalMotion,foodFallRate } from './fish-care.js';
 import {rockClearance,swim} from './fish-swim.js';
 import { bindFinRays, fishMaterial } from './fish-motion.js';
@@ -539,7 +540,7 @@ function walls(t,base,top) {
 
 function fillTank(t,clock,algae={value:0},circulation={value:0}) {
   const group=new THREE.Group();
-  const slick={value:0},scaleCover={value:0};
+  const slick={value:0},scaleCover={value:0},haze={value:0};
   const reflection={led:{value:vec()},ledTint:{value:new THREE.Color()},ledSpan:{value:0},ledRadius:{value:.01},ledPower:{value:0}};
   const sand=sandMaterial();
   sand.onBeforeCompile=shader=>{
@@ -606,16 +607,16 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
   }
   const outlet={value:vec()},level={value:t.surface};
   const background=waterBackground(t);
-  const sides=new THREE.Mesh(walls(t,t.floor,t.surface),waterVolume(t,background));
+  const sides=new THREE.Mesh(walls(t,t.floor,t.surface),waterVolume(t,background,haze));
   sides.onBeforeRender=background.capture;
   sides.material.addEventListener('dispose',background.dispose);
   sides.renderOrder=1;group.add(sides);
-  const water=waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,t,background);
+  const water=waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,t,background,haze);
   group.setOutlet=point=>{if(point)outlet.value.copy(point);};
   const surface=new THREE.Mesh(interiorSurface(t,t.surface),water);surface.renderOrder=2;group.add(surface);
   surface.onBeforeRender=background.capture;
   const rim=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(perimeter(t,t.surface)),
-    new THREE.LineBasicMaterial({color:'#c4d1c7',transparent:true,opacity:.18,depthWrite:false}));
+    new THREE.LineBasicMaterial({color:'#c4d1c7',transparent:true,opacity:.29,depthWrite:false}));
   rim.renderOrder=3;group.add(rim);
   const oldMark=new THREE.LineLoop(rim.geometry,new THREE.LineBasicMaterial({color:'#c3c3ac',transparent:true,opacity:.28,depthWrite:false}));
   oldMark.visible=false;oldMark.renderOrder=3;group.add(oldMark);
@@ -641,6 +642,7 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
     fragmentShader:'varying float alpha;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.82,.95,.91,alpha*max(0.,1.-r));}'}));
   dust.renderOrder=2;group.add(dust);
   let gear;
+  group.setWaterClarity=ecology=>{haze.value=waterHaze(ecology);};
   group.setFixture=source=>{
     reflection.ledPower.value=source?.power??0;
     if(!source)return;
@@ -1006,7 +1008,7 @@ export function mountAquarium(container,options={}) {
   let state={tankId:null,fish:[],plants:[],filterId:null,matrixCount:0};
   let stage,room=null,backup=null,alive=true,water=null,inside=null,tank=null,stand=null,standFit=null,filter=null,elapsed=0,feedTime=-Infinity,paused=false;
   let residue=null,chase=null,flow=null,decor=null,grazers=null,feedSpoonCount;
-  let fixture=null,beams=null,beamKind=null,equipmentFrame=null;
+  let fixture=null,beams=null,beamKind=null,equipmentFrame=null,film=null;
   const school=[],garden=[];
   let notice=null,loading=null,noticeKey='',readyFor='';
   function error(item,reason) {
@@ -1019,6 +1021,7 @@ export function mountAquarium(container,options={}) {
   function release() {
     chase?.prey.dispose();chase=null;residue=null;flow=null;decor=null;
     fixture?.dispose();fixture=null;beams?.dispose();beams=null;
+    removeGenerated(film?.group);film=null;
     tank?.dispose();stand?.dispose();filter?.dispose();for(const f of school)f.dispose();for(const p of garden)p.dispose();
     tank=stand=filter=null;standFit=null;school.length=garden.length=0;stage?.dispose();stage=null;
   }
@@ -1089,6 +1092,11 @@ export function mountAquarium(container,options={}) {
     }
     equipmentFrame=box;placeFixture();frameEquipment(reset);
   }
+  function syncFilm(){
+    if(!inside)return;
+    if(state.blackFilm&&!film)film=mountTankFilm(tank.group,tank.model,inside.centre);
+    film?.set(state.blackFilm);
+  }
   function setupTank() {
     if(inside||!tank?.model||(!layer&&!stand?.model))return;
     inside=interior(tank);
@@ -1102,10 +1110,12 @@ export function mountAquarium(container,options={}) {
       standFit=fitTankStand(stand,tank,inside);stand.group.visible=true;
     }
     tank.group.visible=true;
+    syncFilm();
     removeGenerated(water);
     residue=tankEffects(inside,walls(inside,(x,z)=>bedHeight(inside,x,z),inside.surface),bedHeight,state.ecology,elapsed);
     water=fillTank(inside,worldClock,residue.growth,circulation);water.add(residue.group);stage.scene.add(water);
     water.setUpkeep(state.ecology?.upkeep);
+    water.setWaterClarity(state.ecology);
     decor=husbandryDecor(inside,bedHeight,garden,school);decor.setContents(state.ecology);water.add(decor.group);
     grazers=gardenAnimals(inside);water.add(grazers.group);
     garden.forEach((p,i)=>{p.group.visible=true;layoutPlant(p,i,inside);});
@@ -1200,6 +1210,7 @@ export function mountAquarium(container,options={}) {
       loading?.remove();notice?.remove();notice=null;noticeKey='';
       loading=tankId?status(host,'Đang tải hồ 3D…'):null;
       if(loading){loading.style.top='48%';loading.setAttribute('role','status');}
+      removeGenerated(film?.group);film=null;
       tank?.dispose();stand?.dispose();tank=stand=null;standFit=inside=null;readyFor='';removeGenerated(water);water=null;
       equipmentFrame=null;if(fixture)fixture.group.visible=false;
       removeGenerated(flow?.group);flow=null;
@@ -1235,6 +1246,8 @@ export function mountAquarium(container,options={}) {
     }
     const previousSurface=inside?.surface;
     water?.setUpkeep(state.ecology?.upkeep);
+    water?.setWaterClarity(state.ecology);
+    syncFilm();
     if((filter?.item.id??null)!==filterId){
       filter?.dispose();filter=null;
       if(filterId){filter=instance(itemsById[filterId],refreshFilter,error);filter.group.visible=false;stage.scene.add(filter.group);}
@@ -1300,11 +1313,12 @@ export function mountAquarium(container,options={}) {
     setPaused(v){paused=Boolean(v);stage?.setPaused(paused);},dispose(){if(!alive)return;alive=false;if(backup)backup.dispose();else release();host.remove();}};
 }
 
-export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,flowPercent=100,lampLevel=100,sex,withStand=true}={}) {
+export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,flowPercent=100,lampLevel=100,sex,withStand=true,blackFilm=0}={}) {
   const host=screen(container,true);
-  let stage=null,object=null,stand=null,flow=null,closed=false,elapsed=0;
+  let stage=null,object=null,stand=null,flow=null,film=null,closed=false,elapsed=0;
   const clock={value:0};
   function photo(reason){
+    removeGenerated(film?.group);film=null;
     object?.dispose();stand?.dispose();object=stand=null;flow=null;stage?.dispose();stage=null;
     host.replaceChildren();
     const img=new Image();img.src=item.kind==='tank'&&withStand?asset(tankSetImage(item.id)):thumbnail(item.id);img.alt=item.name;
@@ -1351,7 +1365,9 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
       if(flow.fixed.children.length)frame.expandByObject(flow.fixed,true);
     }
     if(item.kind==='tank'){
-      stage.scene.add(fillTank(interior(o),clock));
+      const space=interior(o);
+      if(blackFilm){film=mountTankFilm(o.group,o.model,space.centre);film.set(blackFilm);}
+      stage.scene.add(fillTank(space,clock));
       stage.setSurface(frame,true);
     }
     if(item.kind!=='fish')stage.shadow.fit(o.base.box);
@@ -1364,7 +1380,7 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
     elapsed+=dt*(reducedMotion()?(item.kind==='fish'?0:.20):1);
     clock.value=elapsed;if(object)object.clock.value=elapsed;flow?.step(dt);
   });
-  return {dispose(){if(closed)return;closed=true;object?.dispose();stand?.dispose();stage?.dispose();host.remove();},
+  return {dispose(){if(closed)return;closed=true;removeGenerated(film?.group);object?.dispose();stand?.dispose();stage?.dispose();host.remove();},
     setFlowPercent(value){flowPercent=value;flow?.setPercent(value);stage?.invalidate();},
     setLampLevel(value){lampLevel=value;if(item.kind==='lamp')powerFixture(object?.emitters,item.tint,value);stage?.invalidate();},
     zoom(d){stage?.zoom(d);},resetView(){stage?.reset();}};

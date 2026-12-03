@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Matrix4,PerspectiveCamera,Vector3} from 'three';
+import {readFile} from 'node:fs/promises';
+import {Box3,Group,Matrix4,PerspectiveCamera,Vector3} from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {firstPersonCamera,roomEyeHeight} from '../src/studio-world-camera.js';
 import {roomZoomToFov} from '../src/room-zoom.js';
-import {waterBackground} from '../src/tank-optics.js';
+import {waterBackground,waterHaze} from '../src/tank-optics.js';
+import {mountTankFilm} from '../src/tank-film-visual.js';
+import {tankFilmBit} from '../src/tank-film.js';
 
 test('walking uses standing eye height and changing the lens leaves the eye in place',t=>{
   const previous=globalThis.window;
@@ -66,4 +70,38 @@ test('refraction enters and leaves continuously in screen space when walking pas
   // The front face crosses the near clip plane, while the rear face stays visible.
   for(const z of [.172,.17,.168,.166,.164,.162])assert.equal(view(z),1);
   optics.dispose();
+});
+
+test('film follows the outer glass on the real tank models, including the bowed front and resized glass',async()=>{
+  for(const id of ['tank','tank_long','tank_bow']){
+    const bytes=await readFile(new URL('../public/fresh/models/'+id+'.glb',import.meta.url));
+    const model=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')).scene;
+    if(id==='tank_long')model.scale.set(1.57,1.56,1.60);
+    const base=new Box3().setFromObject(model,true),centre=base.getCenter(new Vector3());
+    const root=new Group();root.rotation.y=1.09;root.position.set(1.2,.65,-.9);root.add(model);
+    const film=mountTankFilm(root,model,centre);
+    assert.deepEqual(film.group.children.map(p=>p.name),['back','left','right','front','bottom']);
+    assert.ok(film.group.children.every(part=>!part.visible&&!part.material.transparent));
+    film.set(tankFilmBit('front')|tankFilmBit('left'));
+    assert.deepEqual(film.group.children.filter(part=>part.visible).map(part=>part.name),['left','front']);
+    const bounds=face=>{
+      const geo=film.group.getObjectByName(face).geometry;geo.computeBoundingBox();
+      return geo.boundingBox;
+    };
+    const front=bounds('front'),back=bounds('back');
+    assert.ok(front.min.z>centre.z&&back.max.z<centre.z);
+    assert.ok(bounds('left').max.x<centre.x&&bounds('right').min.x>centre.x);
+    assert.ok(bounds('bottom').max.y<.012);
+    assert.ok(front.max.z<=base.max.z+.0003);
+    assert.ok(id==='tank_bow'?front.max.z-front.min.z>.08:front.max.z-front.min.z<1e-6);
+    film.set(0);
+    assert.ok(film.group.children.every(part=>!part.visible));
+  }
+});
+
+test('only built-up waste and leftover food add haze to the default water optics',()=>{
+  assert.equal(waterHaze(),0);
+  assert.equal(waterHaze({waste:5,water:{ammonia:100,nitrite:100}}),0);
+  assert.ok(waterHaze({waste:40,husbandry:{leftovers:40}})>waterHaze({waste:40}));
+  assert.equal(waterHaze({waste:100,husbandry:{leftovers:100}}),1);
 });

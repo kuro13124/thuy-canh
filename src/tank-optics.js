@@ -106,24 +106,37 @@ const refraction=`uniform sampler2D backdrop;uniform vec4 captureRect;uniform ve
     layer.a=alpha;
   }`;
 
-export function waterVolume(tank,background){
+export function waterHaze(ecology){
+  const suspended=(ecology?.waste??0)*.75+(ecology?.husbandry?.leftovers??0)*.4;
+  return MathUtils.clamp((suspended-12)/64,0,1);
+}
+
+const waterAbsorption=`uniform float haze;
+  float waterPath(vec3 point,vec3 ray,vec3 lo,vec3 hi){
+    vec3 farFace=mix(lo,hi,step(vec3(0.),ray));
+    vec3 run=abs(farFace-point)/max(abs(ray),vec3(.0001));
+    return min(run.x,min(run.y,run.z));
+  }
+  vec4 waterScatter(float depth){
+    vec3 scatter=mix(vec3(.055,.145,.110),vec3(.172,.224,.107),haze);
+    return vec4(scatter,1.-exp(-(.48+.82*haze)*depth));
+  }`;
+
+export function waterVolume(tank,background,haze={value:0}){
   const far=tank.max.clone();far.y=tank.surface;far.z+=tank.bow;
   const near=tank.min.clone();near.y=tank.floor;
   return new ShaderMaterial({
     transparent:true,depthWrite:false,side:FrontSide,
-    uniforms:{boundMin:{value:near},boundMax:{value:far},...background.uniforms},
+    uniforms:{boundMin:{value:near},boundMax:{value:far},haze,...background.uniforms},
     vertexShader:`varying vec3 point,eye,entry,face;
       void main(){point=position;eye=inverse(modelViewMatrix)[3].xyz;
         entry=(modelViewMatrix*vec4(position,1.)).xyz;face=normalMatrix*normal;
         gl_Position=projectionMatrix*vec4(entry,1.);}`,
-    fragmentShader:refraction+`uniform vec3 boundMin,boundMax;uniform mat4 projectionMatrix;varying vec3 point,eye,entry,face;
+    fragmentShader:refraction+waterAbsorption+`uniform vec3 boundMin,boundMax;uniform mat4 projectionMatrix;
+      varying vec3 point,eye,entry,face;
       void main(){
-        vec3 ray=normalize(point-eye);
-        vec3 farFace=mix(boundMin,boundMax,step(vec3(0.),ray));
-        vec3 run=abs(farFace-point)/max(abs(ray),vec3(.0001));
-        float depth=min(run.x,min(run.y,run.z));
-        float extinction=1.-exp(-.17*depth);
-        gl_FragColor=vec4(.17,.33,.26,extinction);
+        float depth=waterPath(point,normalize(point-eye),boundMin,boundMax);
+        gl_FragColor=waterScatter(depth);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         transmit(gl_FragColor,entry,normalize(face),depth,projectionMatrix);
@@ -131,18 +144,21 @@ export function waterVolume(tank,background){
   });
 }
 
-export function waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,tank,background){
+export function waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,tank,background,haze={value:0}){
   const material=new MeshStandardMaterial({color:0xffffff,metalness:1,roughness:.064,
     transparent:true,depthWrite:false,side:DoubleSide});
+  const lo=tank.min.clone();lo.y=tank.floor;
+  const hi=tank.max.clone();hi.z+=tank.bow;
   material.forceSinglePass=true;
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{waterTime:clock,circulation,slick,outlet,level,
+    Object.assign(shader.uniforms,{waterTime:clock,circulation,slick,outlet,level,haze,
+      waterMin:{value:lo},waterMax:{value:hi},
       tankDepth:{value:tank.fullSurface-tank.floor},...reflection,...background.uniforms});
     shader.vertexShader='uniform float level;varying vec3 waterPoint,eyeLocal;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         waterPoint=position;waterPoint.y=level;eyeLocal=inverse(modelViewMatrix)[3].xyz-position;`);
-    shader.fragmentShader=refraction+`uniform mat4 projectionMatrix;uniform float tankDepth,waterTime,circulation,slick,ledSpan,ledRadius,ledPower;
-      uniform vec3 led,ledTint,outlet;varying vec3 waterPoint,eyeLocal;
+    shader.fragmentShader=refraction+waterAbsorption+`uniform mat4 projectionMatrix;uniform float tankDepth,waterTime,circulation,slick,ledSpan,ledRadius,ledPower;
+      uniform vec3 led,ledTint,outlet,waterMin,waterMax;varying vec3 waterPoint,eyeLocal;
       \n`+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
         vec2 p=waterPoint.xz;
@@ -177,7 +193,11 @@ export function waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,l
         float film=slick*smoothstep(.92-slick*1.6,1.2-slick*.5,swirl);
         vec3 sheen=.42+.18*cos(vec3(.6,2.1,3.9)+swirl*2.7+fresnel*3.);
         outgoingLight=mix(outgoingLight,sheen,film*.68)+ledTint*ledGlint;
-        diffuseColor.a=clamp(fresnel+film*.42+ledGlint*.25,.02,1.);
+        float reflected=clamp(fresnel+film*.42+ledGlint*.25,.02,1.);
+        vec4 tint=waterScatter(waterPath(waterPoint,-eye,waterMin,waterMax));
+        float scattered=(1.-reflected)*tint.a;
+        diffuseColor.a=reflected+scattered;
+        outgoingLight=(outgoingLight*reflected+tint.rgb*scattered)/diffuseColor.a;
         #include <opaque_fragment>`)
       .replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
         transmit(gl_FragColor,-vViewPosition,normal,tankDepth,projectionMatrix);`);

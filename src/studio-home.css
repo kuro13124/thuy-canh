@@ -197,6 +197,7 @@ body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:fl
 @media(max-width:430px) and (orientation:portrait){
   .studio .room-visit-tools .room-recenter{position:absolute;right:0;bottom:calc(100% + 8px)}
   .studio .room-visit-tools .room-lamp{position:absolute;right:0;bottom:calc(100% + 60px)}
+  .studio .room-visit-tools .room-film{position:static}
   .placement-scene-tools .room-lens-panel{left:auto;right:0}
 }
 .studio .visit-inventory{min-height:48px;font-size:14px;padding-inline:5px 17px}

@@ -15,6 +15,7 @@ import {isRoomFurniture,positionFurniture,separateOldSets} from './studio-room-l
 import {supplyForCare,installStudioSupply} from './studio-supplies.js';
 import {workshops} from './aquarium-workshop.js';
 import {weatherLifetime} from './room-climate.js';
+import {tankFilmBit} from './tank-film.js';
 export {catalog};
 
 const STORAGE_KEY = 'aqua-savings.game.v2';
@@ -340,6 +341,12 @@ function applyHistory(history,events,now,rejectFuture,studio) {
     } else if (event.type==='selectTank') {
       if (!Object.hasOwn(state.tanks,event.tankId))throw new Error('Bạn chưa sở hữu hồ này.');
       state.activeTankId=event.tankId;
+    } else if(event.type==='studioTankFilm'){
+      const tank=state.tanks[event.tankId],bit=tankFilmBit(event.face);
+      if(!studio||!tank||event.tankId!==state.activeTankId)throw new Error('Hãy chọn lại hồ cần dán đề-can.');
+      if(!bit||typeof event.covered!=='boolean')throw new Error('Mặt kính hoặc trạng thái đề-can không hợp lệ.');
+      const mask=tank.blackFilm??0;
+      tank.blackFilm=event.covered?mask|bit:mask&~bit;
     } else if(event.type==='changeLamp'){
       const tank=state.tanks[event.tankId];
       if(!tank?.lighting || event.tankId!==state.activeTankId)throw new Error('Hãy chọn lại hồ có đèn.');
@@ -837,6 +844,9 @@ export function createGameStore({
     },
     selectTank(tankId,requestId) {
       return change(requestId,()=>({type:'selectTank',tankId}));
+    },
+    setTankFilm(tankId,face,covered,requestId){
+      return change(requestId,()=>({type:'studioTankFilm',tankId,face,covered}));
     },
     setRoomWeather(ambient,requestId,climate){
       return change(requestId,()=>({type:'studioWeather',ambient,

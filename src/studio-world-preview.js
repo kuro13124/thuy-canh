@@ -18,7 +18,7 @@ export function furnitureLayout(state,editing,preview){
 
 export function tankVisualData(tank,editing,preview){
   const src=tank.ecology;
-  const data={tankId:tank.id,fish:tank.fish,plants:tank.plants,filterId:tank.filterId,positions:tank.positions||{},matrixCount:tank.filters?.[tank.filterId]||0,ecology:src,flowPercent:src?.water?.flowPercent||0};
+  const data={tankId:tank.id,fish:tank.fish,plants:tank.plants,filterId:tank.filterId,positions:tank.positions||{},matrixCount:tank.filters?.[tank.filterId]||0,ecology:src,flowPercent:src?.water?.flowPercent||0,blackFilm:tank.blackFilm??0};
   if(!preview||tank.id!==editing?.tankId)return data;
   const item=studioItem(editing.itemId);
   if(!item||item.kind==='tank'||item.kind==='stand')return data;
