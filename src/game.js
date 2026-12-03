@@ -10,7 +10,7 @@ import {releaseQuarantineTo} from './fish-welfare.js';
 import {plantArrived,consumeFoodSpoons} from './garden-life.js';
 import {startAdvancedCare,startFullHabitat,isNewHabitatAction,applyAdvancedCare,carePrice,equipmentNames,feedTankPortion,recruitLivebearers} from './advanced-care.js';
 import {studioItem,stockOrder,stockIssue,placementIssue,repositionIssue,setItemPosition,recoverFromTank} from './studio-inventory.js';
-import {installHardscape,adjustSandPortions,maxSandPortions} from './studio-hardscape.js';
+import {installHardscape,adjustSandPortions,sandBagCapacity} from './studio-hardscape.js';
 import {isRoomFurniture,positionFurniture,separateOldSets} from './studio-room-layout.js';
 import {supplyForCare,installStudioSupply,siphonItem} from './studio-supplies.js';
 import {applyFilterChambers} from './studio-filter.js';
@@ -827,7 +827,7 @@ export function createGameStore({
     },
     placeFromInventory(id,tankId,position,options={},requestId){
       // Capture the editor's stroke before the inventory write waits for its lock.
-      if(Array.isArray(options?.points)&&options.points.length<=maxSandPortions){
+      if(Array.isArray(options?.points)&&options.points.length<=sandBagCapacity(id)){
         options={...options,points:options.points.map(p=>p&&typeof p==='object'&&!Array.isArray(p)?{...p}:p)};
       }
       return change(requestId,state=>{

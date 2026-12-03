@@ -5,7 +5,7 @@ import {purchaseIssue,stockingIssue,tankCapacity} from './tanks.js';
 import {isLivebearer} from './breeding.js';
 import {studioSuppliesById,installStudioSupply} from './studio-supplies.js';
 import {hardscapeById,hardscapeInstance,leavesRootsBare,needsSubstrate,sandAt,moveSandPatch,
-  maxSandPortions,availableSandPortions,adjustSandPortions} from './studio-hardscape.js';
+  sandBagCapacity,availableSandPortions,adjustSandPortions} from './studio-hardscape.js';
 
 const store=Object.freeze({...itemsById,...studioStandsById,...studioSuppliesById,...hardscapeById});
 export const studioItem=id=>typeof id==='string'&&Object.hasOwn(store,id)?store[id]:null;
@@ -64,7 +64,8 @@ export function placementIssue(state,id,target,options={},position,preview=true,
       return '';
     }
     if(!['patch','full'].includes(coverage)||Object.hasOwn(options,'points'))return 'Chọn cách trải nền.';
-    if(state.inventory[id]===1&&availableSandPortions(state,id)<maxSandPortions)return 'Bịch đã mở còn ít cát. Hãy rải bằng tay hoặc mua thêm một bịch nguyên.';
+    if(item.kg!==1)return 'Cầm bịch để rải cát trực tiếp trong hồ.';
+    if(state.inventory[id]===1&&availableSandPortions(state,id)<sandBagCapacity(id))return 'Bịch đã mở còn ít cát. Hãy rải bằng tay hoặc mua thêm một bịch nguyên.';
     if(coverage==='full')return tank.substrate?'Hãy thu lớp nền cũ trước khi trải lại.':'';
   }
   if(item.kind==='rock'||item.kind==='substrate')return position||preview?'':'Chạm vị trí muốn đặt trong hồ.';

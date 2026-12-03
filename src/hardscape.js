@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {sandPatchRadius,sandPourLayer,bedCoordinates} from './studio-hardscape.js';
+import {hardscapeById,sandPatchRadius,sandPourLayer,bedCoordinates} from './studio-hardscape.js';
 import riverMesh from './assets/stone/river.json' with {type:'json'};
 import slateMesh from './assets/stone/slate.json' with {type:'json'};
 import sandColor from './assets/stone/sand-color.webp';
@@ -9,7 +9,7 @@ import riverNormal from './assets/stone/river-normal.webp';
 import slateColor from './assets/stone/slate-color.webp';
 import slateNormal from './assets/stone/slate-normal.webp';
 
-export const hardscapeIds=new Set(['rock_river','rock_slate','sand_pale','sand_dark']);
+export const hardscapeIds=new Set(Object.keys(hardscapeById));
 const clamp=THREE.MathUtils.clamp;
 const hash=s=>Array.from(String(s)).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))|0,37)>>>0;
 
@@ -84,14 +84,14 @@ export function sandField(t,layout,x,z){
 function addLayer(mix,p,u,v){
   const layer=patchLayer(p,u,v);
   if(!layer)return;
-  mix.dark=THREE.MathUtils.lerp(mix.dark,p.id==='sand_dark'?1:0,THREE.MathUtils.smoothstep(layer,0,.1722));
+  mix.dark=THREE.MathUtils.lerp(mix.dark,Number(Boolean(hardscapeById[p.id]?.dark)),THREE.MathUtils.smoothstep(layer,0,.1722));
   // Several scoops in one spot build a higher rounded heap. Successive grains
   // settle into the growing slope, so piles approach their maximum gradually.
   if(p.points||mix.soil>1.6)mix.soil+=(6-mix.soil)*(-Math.expm1(-layer/6));
   else mix.soil=Math.min(1.6,mix.soil+layer);
 }
 function sandMix(layout,u,v,count=layout.sandPatches?.length||0){
-  const mix={soil:layout.substrate ? .78 : 0,dark:layout.substrate==='sand_dark'?1:0};
+  const mix={soil:layout.substrate ? .78 : 0,dark:Number(Boolean(hardscapeById[layout.substrate]?.dark))};
   for(let i=0;i<count;i++)addLayer(mix,layout.sandPatches[i],u,v);
   return mix;
 }

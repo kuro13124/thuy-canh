@@ -55,6 +55,20 @@ test('filter compartments retain empty slots and account for Matrix when saved, 
   assert.deepEqual(slots(reopen()),['wool',null,null,'lava']);
 });
 
+test('new mechanical and biological media affect their own filtration properties',async()=>{
+  const {game:g,buy,id,reopen}=fixture();
+  await buy(id);await buy('canister');
+  const empty=Array(4).fill(null),mechanical=['sponge_coarse','sponge_fine','ceramic_prefilter',null];
+  const biological=['bio_balls','sintered_glass','ceramic_block',null];
+  const save=(slots,previous)=>g.setFilterChambers(id,'canister',slots,previous);
+  await save(mechanical,empty);
+  const screened=g.getState().ecology.workshop.media;
+  await save(biological,mechanical);
+  const grown=reopen().getState().ecology.workshop.media;
+  assert.ok(screened.screen>grown.screen&&screened.bio<grown.bio);
+  assert.deepEqual(filterChambers(reopen().getState().tanks[id],'canister',4),biological);
+});
+
 test('siphoning requires the reusable tool and removes sediment with tank water',async()=>{
   const {game:g,buy,id,wait,reopen}=fixture();
   await buy(id);

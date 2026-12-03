@@ -205,6 +205,32 @@ function instance(item,onLoad,onError,sex) {
   return obj;
 }
 
+const filterMediaVisuals={
+  wool:{color:0xe4e2d2,shape:'pad'},jmat:{color:0x377e86,shape:'pad'},
+  sponge_coarse:{color:0x516c92,shape:'foam'},sponge_fine:{color:0x343943,shape:'pad'},
+  lava:{color:0x764336,shape:'stone'},ceramic:{color:0xcdbb99,shape:'ring'},
+  ceramic_prefilter:{color:0xe4d6bd,shape:'tube'},bio_balls:{color:0x252930,shape:'ball'},
+  sintered_glass:{color:0xc9b288,shape:'bead'},ceramic_block:{color:0xb46450,shape:'block'},
+};
+const mediaShapes={
+  pad:()=>new THREE.BoxGeometry(.055,.008,.042),
+  foam:()=>new THREE.BoxGeometry(.055,.023,.042),
+  stone:()=>new THREE.DodecahedronGeometry(.006,0),
+  ring:()=>new THREE.TorusGeometry(.0049,.0022,6,12),
+  tube:()=>new THREE.LatheGeometry([[.006,-.004],[.006,.004],[.0039,.004],[.0039,-.004],[.006,-.004]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),12),
+  ball:()=>new THREE.TorusGeometry(.0053,.00115,5,12),
+  bead:()=>new THREE.IcosahedronGeometry(.0052,1),
+  block:()=>{
+    const shape=new THREE.Shape();
+    shape.moveTo(-.026,-.02);shape.lineTo(.026,-.02);shape.lineTo(.026,.02);shape.lineTo(-.026,.02);shape.closePath();
+    for(const x of [-.016,0,.016])for(const y of [-.01,.01]){
+      const hole=new THREE.Path();hole.absarc(x,y,.0045,0,TAU,true);shape.holes.push(hole);
+    }
+    const geometry=new THREE.ExtrudeGeometry(shape,{depth:.019,bevelEnabled:false,curveSegments:6});
+    return geometry.rotateX(-Math.PI/2);
+  },
+};
 function mediaRack(filter,count,onError,showCompartments=false) {
   const socket=filter.model.getObjectByName('MediaSocket');
   if(!socket)throw new Error('Thiếu khoang Matrix trong '+filter.item.name);
@@ -241,20 +267,23 @@ function mediaRack(filter,count,onError,showCompartments=false) {
   }
   function specimen(kind){
     const group=new THREE.Group();
-    if(kind==='wool'||kind==='jmat'){
-      const mat=new THREE.MeshStandardMaterial({color:kind==='wool'?0xe4e2d2:0x377e86,roughness:.91});
+    const {color,shape}=filterMediaVisuals[kind];
+    const mat=new THREE.MeshStandardMaterial({color,roughness:.93}),geometry=mediaShapes[shape]();
+    if(shape==='pad'){
       for(let i=0;i<3;i++){
-        const pad=new THREE.Mesh(new THREE.BoxGeometry(.055,.008,.042),mat);
+        const pad=new THREE.Mesh(geometry,mat);
         pad.position.set((i-1)*.002,i*.006,0);group.add(pad);
       }
+    }else if(shape==='foam'||shape==='block'){
+      group.add(new THREE.Mesh(geometry,mat));
     }else{
-      const mat=new THREE.MeshStandardMaterial({color:kind==='lava'?0x764336:0xcdbb99,roughness:.95});
-      const geometry=kind==='lava'?new THREE.DodecahedronGeometry(.006,0):new THREE.TorusGeometry(.0049,.0022,6,12);
-      for(let i=0;i<15;i++){
-        const particle=new THREE.Mesh(geometry,mat);
-        particle.position.set((i%5-2)*.010,.006+(i%2)*.004,(Math.floor(i/5)-1)*.012);
-        particle.rotation.set(i*.38,i*.27,i*.41);group.add(particle);
+      const rings=shape==='ball'?3:1,particles=new THREE.InstancedMesh(geometry,mat,15*rings),pose=new THREE.Object3D();
+      for(let i=0;i<15;i++)for(let ring=0;ring<rings;ring++){
+        pose.position.set((i%5-2)*.010,.006+(i%2)*.004,(Math.floor(i/5)-1)*.012);
+        pose.rotation.set(i*.38+(ring===1?Math.PI/2:0),i*.27,i*.41+(ring===2?Math.PI/2:0));
+        pose.updateMatrix();particles.setMatrixAt(i*rings+ring,pose.matrix);
       }
+      group.add(particles);
     }
     const box=new THREE.Box3().setFromObject(group,true);
     return {group,base:{box,size:box.getSize(vec())},dispose(){group.removeFromParent();releaseResources(group);}};
@@ -1386,7 +1415,7 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
     stand.group.visible=false;stage.scene.add(stand.group);
   }
   if(hardscapeIds.has(item.id)){
-    const model=item.kind==='substrate'?sandPouch(item.id==='sand_dark',true):makeRock(item.id);
+    const model=item.kind==='substrate'?sandPouch(item,true):makeRock(item.id);
     const bounds=new THREE.Box3().setFromObject(model,true);
     object={group:model,clock,dispose(){removeGenerated(model);}};
     stage.setSurface(bounds,true);stage.shadow.fit(bounds,true);stage.frameModel(bounds,vec(.55,.46,1));

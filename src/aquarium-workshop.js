@@ -2,10 +2,16 @@ const DAY=86_400_000;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const approaches={fish:'Chơi cá',plants:'Chơi cây',mixed:'Thủy sinh'};
 export const mediaTypes={
-  wool:{name:'Bông lọc',bio:.06,denit:0,screen:.85},
-  lava:{name:'Nham thạch',bio:.26,denit:0,screen:.05},
-  jmat:{name:'Tấm J-Mat',bio:.21,denit:0,screen:.18},
-  ceramic:{name:'Gốm vi sinh lỗ nhỏ',bio:.25,denit:.022,screen:0},
+  wool:{name:'Bông lọc',role:'mechanical',bio:.06,denit:0,screen:.85},
+  sponge_coarse:{name:'Mút lọc thô',role:'mechanical',bio:.13,denit:0,screen:.42},
+  sponge_fine:{name:'Mút lọc mịn',role:'mechanical',bio:.10,denit:0,screen:.68},
+  ceramic_prefilter:{name:'Vòng gốm lọc thô',role:'mechanical',bio:.11,denit:0,screen:.27},
+  lava:{name:'Nham thạch',role:'biological',bio:.26,denit:0,screen:.05},
+  jmat:{name:'Tấm J-Mat',role:'biological',bio:.21,denit:0,screen:.18},
+  ceramic:{name:'Gốm vi sinh lỗ nhỏ',role:'biological',bio:.25,denit:.022,screen:0},
+  bio_balls:{name:'Bóng vi sinh',role:'biological',bio:.19,denit:0,screen:.02},
+  sintered_glass:{name:'Hạt thủy tinh nung xốp',role:'biological',bio:.31,denit:0,screen:.03},
+  ceramic_block:{name:'Khối gốm xốp',role:'biological',bio:.34,denit:0,screen:.09},
 };
 export const diets={
   fine:{name:'Cám nổi 0,5 mm',mode:'floating',mm:.5,nutrition:1,price:10000},

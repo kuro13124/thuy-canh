@@ -23,7 +23,7 @@ import {buyLamp,equipLamp,setLampLevel,setLampMode} from './lighting.js';
 import {isLivebearer,pairLivebearers,setNursery,releaseYoung} from './breeding.js';
 import {servePortion,setLightHours,skimLeftovers} from './husbandry.js';
 import {groupNames as baseGroups,itemsById as baseItems} from './catalog.js';
-import {hardscapeItems,hardscapeById} from './studio-hardscape.js';
+import {hardscapeItems,hardscapeById,sandItems} from './studio-hardscape.js';
 import {studioSupplies,studioSuppliesById,supplyForCare,siphonItem} from './studio-supplies.js';
 import {filterSettings,workshopPanel} from './aquarium-workshop-panel.js';
 import {diets,filterChambers,mediaTypes} from './aquarium-workshop.js';
@@ -537,11 +537,15 @@ function showTankTools(){
 }
 function showSandTools(){
   const tank=items[state.activeTankId];if(!tank)return;
-  const sands=hardscapeItems.filter(item=>item.kind==='substrate');
+  const row=item=>{
+    const count=state.inventory[item.id]||0,label=count?'Cầm':'Mua';
+    const name=item.kg===1?`${item.name} 1 kg`:item.name;
+    return `<button type="button" class="small-button" data-act="${count?'studio-setup':'buy'}" data-id="${item.id}"
+      aria-label="${label} ${name}"><strong>${item.kg} kg</strong><span>${count?num(count)+' bịch trong kho':money(item.price)}</span></button>`;
+  };
+  const sandGroup=(dark,name)=>`<fieldset><legend>${name}</legend><div>${sandItems.filter(item=>item.dark===dark).map(row).join('')}</div></fieldset>`;
   modal('studio-sand-tools',modalHeading('Layers','Rải cát',tank.name)+
-    `<div class="equipment-choices">${sands.map(item=>state.inventory[item.id]
-      ?`<button class="small-button" data-act="studio-setup" data-id="${item.id}">Cầm ${item.name.toLowerCase()} · ${num(state.inventory[item.id])} bịch</button>`
-      :`<button class="small-button" data-act="buy" data-id="${item.id}">Mua ${item.name.toLowerCase()}</button>`).join('')}</div>`,'tool-sheet');
+    `<div class="sand-bag-choices">${sandGroup(false,'Cát suối sáng')}${sandGroup(true,'Cát đen')}</div>`,'tool-sheet');
 }
 function updateSiphon(form){
   const u=state.tanks[form.dataset.tank]?.ecology?.upkeep;if(!u)return;
@@ -566,13 +570,18 @@ function showFilterTools(savedDraft){
   const slots=filterChambers(tank,filter.id,filter.mediaSlots),water=tank.ecology.water;
   const draft=savedDraft?.tank===tank.id&&savedDraft.filter===filter.id&&slots.every((id,i)=>id===savedDraft.original[i])
     ?savedDraft.slots:slots;
-  const choices={empty:'Để trống',matrix:'Matrix',...Object.fromEntries(Object.entries(mediaTypes).map(([id,item])=>[id,item.name]))};
+  const mediaOptions=selected=>{
+    const option=(id,name)=>`<option value="${id}" ${selected===id?'selected':''}>${name}</option>`;
+    const group=(role,label)=>`<optgroup label="${label}">${Object.entries(mediaTypes).filter(([,media])=>media.role===role)
+      .map(([id,media])=>option(id,media.name)).join('')}${role==='biological'?option('matrix','Matrix'):''}</optgroup>`;
+    return option('empty','Để trống')+group('mechanical','Giữ cặn')+group('biological','Giá thể vi sinh');
+  };
   modal('studio-filter-tools',`<div class="filter-workbench">
     <div class="viewer-stage" id="filter-workbench-model"></div><div class="filter-workbench-controls">
     <header class="room-care-head"><h2 id="dialog-title">${filter.name}</h2><p>${items[tank.id].name} · Lưu lượng ${water.flowPercent}%</p></header>
     <form id="studio-filter-form" data-tank="${tank.id}" data-filter="${filter.id}">
       <div class="filter-chambers">${slots.map((id,i)=>`<label class="setup-field">Ngăn ${i+1}<select name="chamber" data-original="${id??'empty'}">
-        ${Object.entries(choices).map(([value,name])=>`<option value="${value}" ${(draft[i]??'empty')===value?'selected':''}>${name}</option>`).join('')}</select></label>`).join('')}</div>
+        ${mediaOptions(draft[i]??'empty')}</select></label>`).join('')}</div>
       <p data-filter-stock class="water-hint"></p><p class="form-error" role="alert"></p>
       <button class="primary full" type="submit">Lưu ngăn lọc</button>
     </form>
@@ -581,7 +590,7 @@ function showFilterTools(savedDraft){
       <button type="button" class="small-button" data-act="studio-filter-care" data-value="rinse" ${water.canRinse?'':'disabled'}>Giũ mút lọc</button>
       ${['internal','hangon'].includes(filter.id)?`<button type="button" class="small-button" data-act="studio-move" data-id="${filter.id}">Dời bộ lọc</button>`:''}</div>
     <details class="filter-settings" ${savedDraft?.advanced?'open':''}><summary>Bơm${['sump','canister','overhead'].includes(filter.id)?' và đường ống':''}</summary>
-      ${filterSettings(filter,tank.ecology.workshop.filter)}</details>
+      ${filterSettings(filter,tank.ecology.workshop?.filter)}</details>
     </div></div>`,'filter-workbench-modal');
   viewer=mountItemViewer($('#filter-workbench-model'),filter,{filterChambers:draft});
   updateFilterDraft($('#studio-filter-form'));

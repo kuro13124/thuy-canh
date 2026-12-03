@@ -1,7 +1,7 @@
 import './studio-setup.css';
 import {icon} from './icons.js';
 import {studioItem,canPositionItem,maxStudioQuantity,placementIssue,repositionIssue} from './studio-inventory.js';
-import {hardscapeInstance,availableSandPortions,maxSandPortions,sandWeightLabel} from './studio-hardscape.js';
+import {hardscapeInstance,availableSandPortions,sandBagCapacity,sandWeightLabel} from './studio-hardscape.js';
 import {sandPourDraft} from './sand-pour-draft.js';
 import {roomRecoveryIssue,roomSuggestedPoint,roomSuggestedSupport,standSupportsTank,tankOnStand} from './studio-room-layout.js';
 import {mountStudioRoom} from './studio-world.js';
@@ -19,7 +19,7 @@ const spatial=item=>canPositionItem(item.id);
 const stockKinds={tank:'Hồ cá',stand:'Kệ đỡ',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Máy lọc',media:'Vật liệu lọc',lamp:'Đèn',rock:'Đá trang trí',substrate:'Nền cát',supply:'Vật tư'};
 export function itemType(item,state){
   const partial=state?.sandRemainders?.[item.id];
-  if(item.kind==='substrate')return partial?'Bịch đang mở còn '+sandWeightLabel(partial):'Bịch 1 kg';
+  if(item.kind==='substrate')return partial?'Bịch đang mở còn '+sandWeightLabel(partial):`Bịch ${item.kg} kg`;
   return item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
 }
 const clamp=n=>Math.min(1,Math.max(0,n));
@@ -143,7 +143,7 @@ function optionFields(item,state,room,sexSelect){
     const filter=studioItem(room?.filterId);
     return '<label class="setup-field">Bộ lọc nhận Matrix<select id="setup-filter">'+(filter?'<option value="'+filter.id+'">'+filter.name+' · '+room.filters[filter.id]+'/'+filter.mediaSlots+' ngăn đã dùng</option>':'<option value="">Chưa lắp bộ lọc</option>')+'</select></label>';
   }
-  if(item.kind==='substrate')return '<div class="sand-bag-tools"><div>Còn trong bịch <output data-bag-level></output><progress aria-label="Cát còn trong bịch" max="'+maxSandPortions+'"></progress></div><button type="button" data-sand-undo>Hoàn tác nét rải</button></div>';
+  if(item.kind==='substrate')return '<div class="sand-bag-tools"><div>Còn trong bịch <output data-bag-level></output><progress aria-label="Cát còn trong bịch" max="'+sandBagCapacity(item.id)+'"></progress></div><button type="button" data-sand-undo>Hoàn tác nét rải</button></div>';
   return '';
 }
 function actionLabel(item,moving){

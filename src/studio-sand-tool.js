@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {maxSandPortions,bedCoordinates} from './studio-hardscape.js';
+import {sandBagCapacity,bedCoordinates} from './studio-hardscape.js';
 
 const clamp=THREE.MathUtils.clamp;
 
@@ -21,7 +21,7 @@ export function pickSandBed(localRay,t,bedCaster){
 
 // A gusseted, cut-corner pouch. The object origin is the actual open corner
 // where grains leave the bag, so tilting it never detaches it from the stream.
-export function sandPouch(dark,sealed=false){
+export function sandPouch({dark,kg},sealed=false){
   const ring=32,positions=[],uv=[],indices=[];
   const sections=[[-.54,.87,.09],[-.48,.95,.54],[-.34,1,.92],
     [-.08,1.02,1],[.18,.96,.85],[.36,.91,.52],[.48,.88,.13],[.53,.87,.065]];
@@ -62,7 +62,7 @@ export function sandPouch(dark,sealed=false){
   ctx.fillStyle='#f1eadb';ctx.textAlign='center';ctx.font='bold 39px sans-serif';
   for(const x of [192,576])ctx.fillText(dark?'CÁT ĐEN':'CÁT SUỐI',x,167);
   ctx.font='bold 28px sans-serif';ctx.fillStyle='#383d33';
-  for(const x of [192,576])ctx.fillText('1 kg',x,265);
+  for(const x of [192,576])ctx.fillText(`${kg} kg`,x,265);
   ctx.fillStyle='#877859';ctx.fillRect(0,7,768,3);ctx.fillRect(0,14,768,2);ctx.fillRect(0,368,768,3);
   // Crinkles gather near the heat seals and the two gussets as the bag empties.
   const relief=document.createElement('canvas');relief.width=384;relief.height=192;
@@ -80,12 +80,15 @@ export function sandPouch(dark,sealed=false){
   const map=new THREE.CanvasTexture(label);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   const bumpMap=new THREE.CanvasTexture(relief);
   const pouch=new THREE.Mesh(shape,new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0018,roughness:.76,side:THREE.DoubleSide}));
-  pouch.name=sealed?'Bịch cát 1 kg':'Túi cát mở góc';pouch.castShadow=true;
+  pouch.name=sealed?`Bịch cát ${kg} kg`:'Túi cát mở góc';pouch.castShadow=true;
+  if(sealed)pouch.scale.setScalar(Math.cbrt(kg));
   return pouch;
 }
 
-export function sandPourTool(dark){
-  const group=new THREE.Group(),pouch=sandPouch(dark);
+export function sandPourTool(item){
+  const {dark,kg}=item,group=new THREE.Group(),pouch=sandPouch(item);
+  const bagCapacity=sandBagCapacity(item.id);
+  const bagScale=1+(Math.cbrt(kg)-1)*.36;
   group.name='Rải cát';group.add(pouch);
   const capacity=210,grains=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
     new THREE.MeshStandardMaterial({roughness:1}),capacity);
@@ -106,14 +109,15 @@ export function sandPourTool(dark){
     const front=t.max.z+t.bow*(1-(2*pos.x-1)**2);
     tip.set(t.min.x+pos.x*t.size.x,t.max.y+scale*.12,t.min.z+pos.z*(front-t.min.z));
     const count=preview.points?.length||0;
-    remaining=clamp((preview.portionsLeft??(maxSandPortions-count))/maxSandPortions,0,1);
-    held=Boolean(preview.pouring&&remaining>0);
+    const portionsLeft=preview.portionsLeft??(bagCapacity-count);
+    remaining=clamp(portionsLeft/bagCapacity,0,1);
+    held=Boolean(preview.pouring&&portionsLeft>0);
     // A brief tap can begin and end between two draws. It still releases grains.
     if(count>previousCount)burst=Math.min(38,burst+Math.min(24,(count-previousCount)*7));
     previousCount=count;
     group.visible=true;
     pouch.position.copy(tip);pouch.position.y+=lift;
-    pouch.scale.set(scale,scale,scale*(.37+.63*remaining));
+    pouch.scale.set(scale*bagScale,scale*bagScale,scale*bagScale*(.37+.63*remaining));
     pouch.rotation.set(.13,-.13,tilt);
   }
   function emit(){

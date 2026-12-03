@@ -1,39 +1,48 @@
-const products=[
-  ['sand_pale','Cát suối sáng','substrate',18000,'ShoppingBag','Cát vàng nhạt đóng bịch 1 kg. Cầm bịch rải theo ý muốn rồi cất phần còn lại trong kho.'],
-  ['sand_dark','Cát đen','substrate',24000,'ShoppingBag','Cát hạt tối màu đóng bịch 1 kg. Cầm bịch rải thành dải hoặc giữ tại chỗ để vun gò.'],
-  ['rock_slate','Đá phiến','rock',22000,'Shell','Khối đá phiến dẹt với các lớp vân xám.'],
-  ['rock_river','Đá cuội suối','rock',14000,'Shell','Viên cuội tròn với bề mặt nhẵn, thích hợp đặt thành từng cụm.']
+export const sandPortionsPerKg=48;
+const sandSizes=[
+  ['sand_pale','Cát suối sáng',false,[18000,78000,145000]],
+  ['sand_dark','Cát đen',true,[24000,105000,195000]],
 ];
-export const hardscapeItems=Object.freeze(products.map(([id,name,kind,price,icon,description])=>
-  Object.freeze({id,name,kind,price,icon,description,color:'slate'})));
+export const sandItems=Object.freeze(sandSizes.flatMap(([id,name,dark,prices])=>[1,5,10].map((kg,i)=>Object.freeze({
+  id:kg===1?id:`${id}_${kg}kg`,name:kg===1?name:`${name} ${kg} kg`,kind:'substrate',price:prices[i],
+  icon:'ShoppingBag',color:'slate',kg,dark,
+  description:`${name} đóng bịch ${kg} kg. Cầm bịch rải trong hồ rồi cất phần còn lại vào kho.`,
+}))));
+const rocks=[
+  ['rock_slate','Đá phiến',22000,'Khối đá phiến dẹt với các lớp vân xám.'],
+  ['rock_river','Đá cuội suối',14000,'Viên cuội tròn với bề mặt nhẵn, thích hợp đặt thành từng cụm.'],
+];
+export const hardscapeItems=Object.freeze([...sandItems,...rocks.map(([id,name,price,description])=>
+  Object.freeze({id,name,kind:'rock',price,icon:'Shell',description,color:'slate'}))]);
 export const hardscapeById=Object.freeze(Object.fromEntries(hardscapeItems.map(item=>[item.id,item])));
+export const sandBagCapacity=id=>(hardscapeById[id]?.kg??0)*sandPortionsPerKg;
 
 export const sandPatchRadius=.32;
-export const maxSandPortions=48;
-const sandBagGrams=1000;
+const sandKgFormat=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:3});
 export function sandWeightLabel(portions){
-  if(portions===maxSandPortions)return '1 kg';
-  return Math.round(portions*sandBagGrams/maxSandPortions)+' g';
+  const grams=Math.round(portions*1000/sandPortionsPerKg);
+  if(grams>=1000)return sandKgFormat.format(grams/1000)+' kg';
+  return grams+' g';
 }
 export const sandPourRadius=.13;
 export function bedCoordinates(t,x,z){
   const u=(x-t.min.x)/t.size.x,front=t.max.z+t.bow*(1-(2*u-1)**2);
   return {x:u,z:(z-t.min.z)/(front-t.min.z)};
 }
-const portionHeight=.82*(sandPatchRadius/sandPourRadius)**2/maxSandPortions;
+const portionHeight=.82*(sandPatchRadius/sandPourRadius)**2/sandPortionsPerKg;
 
 export function availableSandPortions(state,id){
   if(!state.inventory[id])return 0;
-  return state.sandRemainders?.[id]??maxSandPortions;
+  return state.sandRemainders?.[id]??sandBagCapacity(id);
 }
 
-// The inventory counts the open bag together with any unopened bags of this colour.
+// Each size and colour has its own open bag and sealed stock.
 export function adjustSandPortions(state,id,change){
-  const bags=state.inventory[id]||0;
-  const total=Math.max(0,bags-1)*maxSandPortions+availableSandPortions(state,id)+change;
-  if(total>0)state.inventory[id]=Math.ceil(total/maxSandPortions);
+  const bags=state.inventory[id]||0,capacity=sandBagCapacity(id);
+  const total=Math.max(0,bags-1)*capacity+availableSandPortions(state,id)+change;
+  if(total>0)state.inventory[id]=Math.ceil(total/capacity);
   else delete state.inventory[id];
-  if(total%maxSandPortions)state.sandRemainders[id]=total%maxSandPortions;
+  if(total%capacity)state.sandRemainders[id]=total%capacity;
   else delete state.sandRemainders[id];
 }
 
@@ -44,12 +53,36 @@ export function sandPourCenter(points){
   return {x:x/points.length,z:z/points.length};
 }
 
+const sandBuckets=new WeakMap();
+const sandCell=value=>Math.floor(value/sandPourRadius);
+function indexSandPour(points){
+  const buckets=new Map(),grains=new Map();
+  for(const {x,z} of points){
+    const key=`${x},${z}`,grain=grains.get(key);
+    if(grain)grain.count++;
+    else grains.set(key,{x,z,count:1});
+  }
+  for(const grain of grains.values()){
+    const {x,z}=grain;
+    for(let i=sandCell(x-sandPourRadius);i<=sandCell(x+sandPourRadius);i++)
+      for(let j=sandCell(z-sandPourRadius);j<=sandCell(z+sandPourRadius);j++){
+        const key=`${i},${j}`;
+        if(!buckets.has(key))buckets.set(key,[]);
+        buckets.get(key).push(grain);
+      }
+  }
+  sandBuckets.set(points,buckets);
+  return buckets;
+}
 export function sandPourLayer(points,u,v){
+  // A large bag can leave hundreds of samples. Only nearby grains affect each vertex.
+  const grains=points.length<=sandPortionsPerKg?points:
+    (sandBuckets.get(points)??indexSandPour(points)).get(`${sandCell(u)},${sandCell(v)}`)??[];
   let layer=0;
-  for(const p of points){
+  for(const p of grains){
     const dx=u-p.x,dz=v-p.z;
     const radialSquared=(dx*dx+dz*dz)/(sandPourRadius*sandPourRadius);
-    if(radialSquared<1)layer+=portionHeight*(1-radialSquared)**2;
+    if(radialSquared<1)layer+=portionHeight*(1-radialSquared)**2*(p.count??1);
   }
   return layer;
 }

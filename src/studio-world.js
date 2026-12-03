@@ -146,7 +146,7 @@ export function mountStudioRoom(container,options){
       const piece=fixtures.get(editing.tankId),inner=objects.get(editing.tankId)?.interior;
       if(!piece||!inner||!preview.position)return;
       if(!sandTool){
-        sandTool=sandPourTool(editItem.id==='sand_dark');stage.scene.add(sandTool.group);
+        sandTool=sandPourTool(editItem);stage.scene.add(sandTool.group);
       }
       sandTool.group.position.copy(worldPoint(piece.position,piece.height));
       sandTool.group.rotation.y=piece.rotation;
