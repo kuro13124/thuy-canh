@@ -154,6 +154,7 @@ body.room-entered :is(.studio-head,.studio-dock,#studio-below,.studio-hero-capti
 body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:flex;position:absolute;z-index:4;align-items:center;gap:8px}
 .room-visit-bar{top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));justify-content:space-between;pointer-events:none}
 .room-visit-bar>*{pointer-events:auto}
+.room-visit-water{display:flex;align-items:center;gap:8px}
 .room-picked:not([hidden]){
   position:absolute;z-index:4;top:calc(max(12px,env(safe-area-inset-top)) + 51px);
   left:max(14px,env(safe-area-inset-left));display:flex;align-items:center;gap:2px;

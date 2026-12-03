@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {startTankEcology,advanceTankEcology} from '../src/ecology.js';
 import {changeTankWater,waterView} from '../src/water.js';
 import {applyWaterUpkeep,lightTransmissionAt,startWaterUpkeep,upkeepCosts,waterUpkeepView} from '../src/water-upkeep.js';
+import {startMineralWater} from '../src/mineral-water.js';
+import {createGameStore} from '../src/game.js';
 
 const hour=3_600_000,day=24*hour;
 const start=Date.parse('2026-05-12T08:00:00+07:00');
@@ -26,6 +28,54 @@ test('evaporation retains nitrogen; top-off restores the mark while a water chan
   assert.throws(()=>applyWaterUpkeep(wet,'topOff'));
   changeTankWater(t,start+10*day);close(t.environment.water.nitrate,36);
   applyWaterUpkeep(t,'topOff');assert.equal(waterView(t).nitrate,36);
+});
+
+test('a measured pour raises the level by only the selected quantity and retains existing solutes',()=>{
+  const t=tank();
+  t.upkeep.level=80;
+  startMineralWater(t);
+  const w=t.environment.water;
+  w.nitrate=40;
+  const startView=waterUpkeepView(t);
+  applyWaterUpkeep(t,'addWaterLitres',{litres:2.5,source:'ro'});
+  const view=waterUpkeepView(t);
+  close(view.currentLitres,startView.currentLitres+2.5);
+  close(w.nitrate,40);
+  close(t.minerals.khMass,4);
+  assert.equal(view.lastPour.spilled,0);
+});
+
+test('overflow mixes with existing water, transfers source minerals, and is safe to split across pours',()=>{
+  const t=tank();
+  t.upkeep.level=80;
+  startMineralWater(t);
+  applyWaterUpkeep(t,'setWaterSource','hard');
+  t.environment.water.nitrate=36;
+  const split=structuredClone(t),capacity=waterUpkeepView(t).capacityLitres;
+  applyWaterUpkeep(t,'addWaterLitres',{litres:capacity*1.2,source:'source'});
+  close(waterUpkeepView(t).lastPour.spilled,capacity);
+  assert.equal(t.upkeep.level,100);
+  close(t.environment.water.nitrate,36/Math.E);
+  close(t.minerals.ghMass,(8*.8+16*.2)/Math.E+16*(1-1/Math.E));
+  for(let i=0;i<2;i++)applyWaterUpkeep(split,'addWaterLitres',{litres:capacity*.6,source:'source'});
+  close(split.minerals.ghMass,t.minerals.ghMass);
+  close(split.environment.water.nitrate,t.environment.water.nitrate);
+});
+
+test('selected litres persist on the right tank and invalid amounts leave its save intact',async()=>{
+  const memory=new Map(),use=()=>createGameStore({edition:'studio',now:()=>start,eventTarget:null,indexedDB:null,locks:null,
+    storage:{getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,value)}});
+  const game=use();
+  await game.buy('tank');
+  await game.placeFromInventory('tank','tank');
+  await game.habitat('addWaterLitres',{litres:120.125,source:'ro'},'tank','pour-id');
+  const view=use().getState().ecology.upkeep;
+  assert.equal(view.lastPour.litres,120.125);
+  assert.equal(view.lastPour.spilled,120.125);
+  for(const litres of [-1,0,'1 lít',Infinity,NaN]){
+    await assert.rejects(game.habitat('addWaterLitres',{litres,source:'ro'},'tank'));
+  }
+  assert.deepEqual(use().getState().ecology.upkeep,view);
 });
 
 test('a working skimmer exports slick, dirty covers dim the lamp, and replacing a stone leaves the pump installed',()=>{

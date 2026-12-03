@@ -1,7 +1,8 @@
 import {itemsById} from './catalog.js';
 import {coverTransmissionPercent as transmission,illuminatedHours,lampFactor,lightExposure,lightStartHour} from './lighting.js';
-import {setWaterSource,topOffMinerals} from './mineral-water.js';
+import {setWaterSource,topOffMinerals,mixPouredMinerals} from './mineral-water.js';
 import {thermalGoal} from './aquarium-workshop.js';
+import {roomFootprints} from './studio-room-layout.js';
 
 const HOUR=3_600_000;
 const ROOM_TEMP=22;
@@ -10,6 +11,35 @@ const clamp=(n,lo=0,hi=100)=>Math.max(lo,Math.min(hi,n));
 const pct=n=>Math.round(clamp(n));
 const stoneOutput=wear=>100-.96*wear;
 export const upkeepCosts=Object.freeze({fitSkimmer:35000,fitAirPump:45000,replaceStone:5000,fitHeater:60000});
+
+function workingLitres(id){
+  const {width,depth,height,offsetZ}=roomFootprints[id];
+  const bow=id==='tank_bow'?offsetZ*2/3:0;
+  // The game uses capacity at the filled mark inside the panes, below the rim.
+  return Math.round((width-.012)*(depth-.012+bow)*(height-.02-height*.045)*1000);
+}
+
+function pourWater(tank,value,time){
+  const u=tank.upkeep,water=tank.environment.water;
+  const {litres,source}=value??{};
+  if(!value||typeof value!=='object'||Object.keys(value).some(k=>k!=='litres'&&k!=='source')||
+    !Number.isFinite(litres)||litres<=0||!['ro','source'].includes(source))
+    throw new Error('Nhập số lít lớn hơn 0 và chọn loại nước.');
+  if(source==='source'&&!tank.minerals)throw new Error('Hồ chưa có nguồn nước đã xử lý.');
+  const capacity=workingLitres(tank.id),previous=u.level/100;
+  const fill=Math.min(1-previous,litres/capacity);
+  const spilled=Math.max(0,litres-(1-previous)*capacity);
+  // Once full, each small added volume displaces an equal amount of the
+  // current mixture. Exponential dilution also handles pours larger than the tank.
+  const retained=Math.exp(-spilled/capacity);
+  const fresh=fill+previous*-Math.expm1(-spilled/capacity);
+  const next=previous+fill;
+  for(const key of ['ammonia','nitrite','nitrate'])water[key]*=retained;
+  water.oxygen=(water.oxygen*previous*retained+96*fresh)/next;
+  mixPouredMinerals(tank,source==='source',retained,fresh);
+  u.level=next*100;
+  u.lastPour={litres,spilled,at:time};
+}
 
 export function startWaterUpkeep(tank) {
   if(!tank?.environment?.water||tank.upkeep?.level!=null)return;
@@ -21,17 +51,22 @@ export function startWaterUpkeep(tank) {
 export function waterUpkeepView(tank) {
   const u=tank?.upkeep;
   if(u?.level==null)return null;
-  return {levelPercent:Math.round(u.level*10)/10,filmPercent:pct(u.film),coverScalePercent:pct(u.coverScale),
+  const capacity=workingLitres(tank.id);
+  return {levelPercent:Math.round(u.level*10)/10,capacityLitres:capacity,currentLitres:capacity*u.level/100,lastPour:u.lastPour??null,
+    filmPercent:pct(u.film),coverScalePercent:pct(u.coverScale),
     lightTransmission:pct(transmission(u.coverScale)),temperature:Math.round(u.temperature*10)/10,
     heaterTarget:u.heaterTarget,hasHeater:u.hasHeater,hasSkimmer:u.hasSkimmer,skimmerOn:u.skimmerOn,
     hasAirPump:u.hasAirPump,airPumpOn:u.airPumpOn,stoneClogPercent:pct(u.stoneWear),
     bubblePercent:u.airPumpOn?pct(stoneOutput(u.stoneWear)):0};
 }
 
-export function applyWaterUpkeep(tank,action,value) {
+export function applyWaterUpkeep(tank,action,value,time=tank?.environment?.cursor) {
   const u=tank?.upkeep;
   if(u?.level==null)throw new Error('Hãy chọn hồ đang hoạt động.');
   switch(action){
+    case 'addWaterLitres':
+      pourWater(tank,value,time);
+      break;
     case 'setWaterSource':
       setWaterSource(tank,value);
       break;

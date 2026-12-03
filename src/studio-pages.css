@@ -79,7 +79,7 @@
 .studio .spec-page button {min-width:44px;}
 .studio .purchase-copy>p,.studio .viewer-details p,.studio .modal-heading p {color:#c3d2dc;line-height:1.5;}
 .studio .purchase-copy .primary,.studio .spec-controls>button[data-act="buy"] {color:#143038;background:var(--sea-aqua,#a0e8ea);border-color:#cef6f795;font-weight:680;}
-.studio .studio-quantity input,.studio #studio-meal-form input,.studio .viewer-details select {
+.studio .studio-quantity input,.studio #studio-meal-form input,.studio #studio-water-pour :is(input,select),.studio .viewer-details select {
   min-height:44px;font-size:16px;border-radius:14px;color:#eff7fa;background:#0d1f2bc9;border:1px solid #bbdeef38;
 }
 .studio .purchase-copy .purchase-price {margin-block:14px 6px;}
@@ -191,3 +191,6 @@
 .workshop-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:10px 0}
 .workshop-form .setup-field{display:grid;gap:4px;font-size:12px}
 .workshop-form :is(button,select){min-height:44px}
+.studio #studio-water-pour{display:grid;gap:10px}
+.studio #studio-water-pour .setup-field{display:grid;gap:5px}
+.studio #studio-water-pour .water-hint{margin:0}

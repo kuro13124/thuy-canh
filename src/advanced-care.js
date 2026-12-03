@@ -14,7 +14,7 @@ import {applyWorkshop,workshops,workshopCosts,workshopNames,workshopView,diets} 
 const waterTasks=new Set(['topOff','skimFilm','wipeCover','fitSkimmer','switchSkimmer','fitAirPump','switchAirPump','replaceStone','fitHeater','setHeater']);
 const gardenTasks=new Set(['trimPlant','plantCutting','pickSnails','removeEggs','storeFood','buyFood']);
 export const equipmentNames={...workshopNames,fitCave:'Hang đá sinh sản',fitSkimmer:'Đầu hút mặt',fitAirPump:'Bộ sủi khí',replaceStone:'Đá sủi thay thế',fitHeater:'Máy sưởi',small:'Gói thức ăn nhỏ',large:'Hũ thức ăn lớn',insertRootTab:'Viên dinh dưỡng cắm gốc',get fitQuarantine(){return welfareNames.fitQuarantine;}};
-const sourceTasks=new Set(['setWaterSource','topOffSource']);
+const sourceTasks=new Set(['setWaterSource','topOffSource','addWaterLitres']);
 export const isNewHabitatAction=action=>action==='takeWaterSample'||action==='releaseQuarantineTo'||sourceTasks.has(action)||plantHabitatActions.has(action)||welfareActions.has(action);
 
 export function startAdvancedCare(tank,time){
@@ -61,7 +61,7 @@ export function applyAdvancedCare(tank,action,value,time) {
     if(!tank.waterSamples)throw new Error('Hồ chưa cập nhật các quy tắc chăm sóc này.');
     if(plantHabitatActions.has(action))return applyPlantHabitatAction(tank,action,value,time);
     if(welfareActions.has(action))return applyWelfareCare(tank,action,value,time);
-    if(sourceTasks.has(action))return applyWaterUpkeep(tank,action,value);
+    if(sourceTasks.has(action))return applyWaterUpkeep(tank,action,value,time);
     if(action!=='takeWaterSample'||value!==undefined)throw new Error('Hãy chọn đúng hồ và thao tác chăm sóc.');
     return takeWaterSample(tank,time);
   }

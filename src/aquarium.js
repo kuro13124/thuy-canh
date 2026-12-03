@@ -644,7 +644,7 @@ function fillTank(t,clock,algae={value:0},circulation={value:0}) {
     reflection.ledSpan.value=source.halfLength;reflection.ledRadius.value=source.radius;
   };
   group.setUpkeep=u=>{
-    const fraction=clamp((u?.levelPercent??100)/100,.65,1);
+    const fraction=clamp(u?.capacityLitres?u.currentLitres/u.capacityLitres:(u?.levelPercent??100)/100,.65,1);
     t.surface=t.floor+(t.fullSurface-t.floor)*fraction;level.value=t.surface;
     surface.position.y=rim.position.y=t.surface-t.fullSurface;
     for(const obj of [sides,dust]){

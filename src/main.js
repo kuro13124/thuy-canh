@@ -290,7 +290,7 @@ function waterDashboard(tankId,filterId,water,demo=false) {
     <dl>${metrics.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}/100</dd></div>`).join('')}
     ${filterId?`<div><dt>Mút lọc bám cặn</dt><dd>${water.clogPercent}%</dd></div><div><dt>Vi sinh trong lọc</dt><dd>${water.maturity}%</dd></div>`:''}</dl>
     ${filterId&&water.maturity<40?'<p>Lọc còn mới. Vi sinh cần thời gian, nước lưu thông và chất thải để phát triển.</p>':''}</details>
-    <div class="water-actions">${action('water-change','Thay 25% nước')}${filterId?action('rinse','Giũ mút lọc',!water.canRinse):''}${water.canPrime?action('prime','Khởi động chu trình không cá'):''}</div></div>`;
+    <div class="water-actions">${studio&&!demo?'<button class="small-button" data-act="studio-water-add">Châm nước</button>':''}${action('water-change','Thay 25% nước')}${filterId?action('rinse','Giũ mút lọc',!water.canRinse):''}${water.canPrime?action('prime','Khởi động chu trình không cá'):''}</div></div>`;
 }
 function schoolAdvice(fish) {
   const counts=new Map();
@@ -439,6 +439,7 @@ function syncVisitTarget(){
   clearRoomItem();
   const slot=$('#visit-tank');if(!slot)return;
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
+  $('.room-visit-water [data-act="studio-water-add"]').hidden=!state.hasTank;
   syncVisitLight();
 }
 function syncVisitLight(){
@@ -518,6 +519,41 @@ function shopCategory(category){
 const hasSupplyIcon=item=>item.kind==='supply'&&(item.action!=='buyFood'||item.diet);
 function supplyArt(item){
   return `<span class="supply-art" aria-hidden="true">${icon(item.icon,44)}</span>`;
+}
+const litresFormat=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:3});
+const litresLabel=value=>value>0&&value<.0005?'< 0,001 L':litresFormat.format(value)+' L';
+function readPourLitres(input){
+  const raw=input.value.trim();
+  return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw)?Number(raw.replace(',','.')):NaN;
+}
+function updateWaterPour(form){
+  if(!form)return;
+  const u=state.tanks[form.dataset.room]?.ecology?.upkeep;
+  if(!u)return;
+  const amount=readPourLitres(form.elements.litres);
+  const room=Math.max(0,u.capacityLitres-u.currentLitres);
+  const excess=Number.isFinite(amount)?Math.max(0,amount-room):0;
+  $('[data-current-water]',form).textContent=litresLabel(u.currentLitres)+' / '+litresLabel(u.capacityLitres);
+  $('[data-water-preview]',form).textContent=excess>0?'Dự kiến tràn '+litresLabel(excess)+'.':
+    room>0?'Còn chỗ cho '+litresLabel(room)+'.':'Hồ đang ở vạch đầy.';
+}
+document.addEventListener('input',event=>{
+  const input=event.target;
+  if(input.form?.id==='studio-water-pour'&&input.name==='litres')updateWaterPour(input.form);
+});
+function showWaterPour(){
+  const id=state.activeTankId,eco=state.ecology,u=eco?.upkeep;
+  if(!id||!u)return;
+  modal('studio-water',modalHeading('Droplet','Châm nước',items[id].name)+`
+    <form id="studio-water-pour" data-room="${id}">
+      <div class="studio-jar"><span>Nước trong hồ</span><strong data-current-water></strong></div>
+      <label class="setup-field">Lượng muốn châm (lít)<input name="litres" inputmode="decimal" placeholder="Ví dụ 2,5" required></label>
+      ${eco.minerals?'<label class="setup-field">Loại nước<select name="source"><option value="ro">Nước RO</option><option value="source">Nguồn đã chọn cho hồ</option></select></label>':''}
+      <p class="water-hint" data-water-preview aria-live="polite"></p>
+      <p class="form-error" role="alert"></p>
+      <button class="primary full" type="submit">${icon('Droplet',17)} Châm vào hồ</button>
+    </form>`);
+  updateWaterPour($('#studio-water-pour'));
 }
 function showStudioFeed(){
   const id=state.activeTankId,food=state.ecology?.garden?.food;
@@ -646,6 +682,7 @@ function refresh(s) {
   else if(studio&&route==='bo-tri'){aquarium?.setState(s);renderStudioInventory();}
   else if(route==='nhat-ky')renderHistory();
   if(studio&&modalKind==='studio-setup')setup.refreshValidation();
+  if(modalKind==='studio-water')updateWaterPour($('#studio-water-pour'));
   if(modalKind==='move'){
     if(dialog.dataset.fromTank!==s.activeTankId||!s.fish.length)dialog.close();else movePreview();
   }
@@ -1102,6 +1139,7 @@ document.addEventListener('click',async e=>{
     if(act==='studio-menu')modal('menu',studioControls(soundOn,volume,img('goldfish')));
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
+    if(act==='studio-water-add'){showWaterPour();return;}
     if(act==='studio-workshop-action'){
       const tank=state.tanks[state.activeTankId];
       const setting=id==='setEmergent'?{key:value,enabled:tank.garden.patches.find(p=>p.key===value)?.bed?.placement!=='emergent'}:
@@ -1309,6 +1347,18 @@ document.addEventListener('change',e=>{
   });
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='studio-water-pour'){
+    e.preventDefault();
+    const form=e.target,room=form.dataset.room;
+    const litres=readPourLitres(form.elements.litres),source=form.elements.source?.value??'ro';
+    perform(async()=>{
+      await game.habitat('addWaterLitres',{litres,source},room);
+      const pour=state.tanks[room].ecology.upkeep.lastPour;
+      dialog.close();
+      showToast('Đã châm '+litresLabel(pour.litres)+(pour.spilled>0?' · Tràn '+litresLabel(pour.spilled):'')+'.');
+    });
+    return;
+  }
   if(studio&&e.target.matches('[data-workshop]')){
     e.preventDefault();
     const form=e.target,fields=new FormData(form),action=form.dataset.workshop;

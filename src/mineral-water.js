@@ -35,6 +35,15 @@ export function topOffMinerals(tank,withSource) {
   m.co2=m.co2*v+sourceCO2*added;
 }
 
+export function mixPouredMinerals(tank,withSource,retained,added) {
+  const m=tank.minerals;
+  if(!m)return;
+  const recipe=waterSources[m.source];
+  m.ghMass=m.ghMass*retained+(withSource?recipe.gh*added:0);
+  m.khMass=m.khMass*retained+(withSource?recipe.kh*added:0);
+  m.co2=(m.co2*volume(tank)*retained+sourceCO2*added)/(volume(tank)*retained+added);
+}
+
 export function replaceMinerals(tank,fraction) {
   const m=tank.minerals;
   if(!m)return;

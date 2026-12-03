@@ -278,7 +278,7 @@ function applyHistory(history,events,now,rejectFuture,studio) {
         if(version>=5)startFullHabitat(tank,tankTime);
       }
     } else if(event.type==='habitat'){
-      if(!studio&&workshops.has(event.action))throw new Error('Thiết lập này chỉ có trong Thủy Cảnh.');
+      if(!studio&&(workshops.has(event.action)||event.action==='addWaterLitres'))throw new Error('Thiết lập này chỉ có trong Thủy Cảnh.');
       const tank=state.tanks[event.tankId];
       if(!tank?.fishLife || state.activeTankId!==event.tankId)throw new Error('Hãy chọn lại hồ cần chăm.');
       const cost=carePrice(event.action,event.value);
@@ -893,7 +893,7 @@ export function createGameStore({
     },
     habitat(action,value,tankId,requestId,bagStart) {
       return change(requestId,state=>{
-        if(!studio&&workshops.has(action))throw new Error('Thiết lập này chỉ có trong Thủy Cảnh.');
+        if(!studio&&(workshops.has(action)||action==='addWaterLitres'))throw new Error('Thiết lập này chỉ có trong Thủy Cảnh.');
         if(!state.hasTank||tankId!==state.activeTankId)throw new Error('Hãy chọn lại hồ cần chăm.');
         const amount=carePrice(action,value);
         if(studio&&amount){
