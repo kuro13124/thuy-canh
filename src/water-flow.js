@@ -49,14 +49,15 @@ function overflowBox(group,material,end,surface,r) {
   return v(end.x,crest+r*.11,front+r*.16);
 }
 
-function plumbing(filter,tank,group) {
+function plumbing(filter,tank,group,configuration) {
   const id=filter.item.id,scale=filter.group.scale.x;
   const world=(x,y,z)=>filter.group.localToWorld(v(x,y,z));
   const rubber=new THREE.MeshStandardMaterial({color:'#253d3d',roughness:.44,metalness:.09});
   const hose=new THREE.MeshStandardMaterial({color:'#527d70',roughness:.36,metalness:.08});
   let intake,outlet,air=false,width,dir=v(0,0,1),inletSlots=null;
   let surface=tank?.surface,reach;
-  const radius=(id==='sump'?.0065:.006)*scale;
+  const fitting=configuration?.pipe;
+  const radius=fitting?fitting.mm/2000:(id==='sump'?.0065:.006)*scale;
   const underwaterSpan=tank?Math.min(tank.size.x*.42,tank.size.z*.67):.082*scale;
   if(id==='internal'){
     intake=world(0,.099,.026);outlet=world(.018,.133,.035);width=.011*scale;
@@ -140,6 +141,26 @@ function plumbing(filter,tank,group) {
     width=radius*1.9;reach=underwaterSpan;
   }
   if(tank&&outlet.y>surface+.0002*scale)air=true;
+  if(fitting&&tank&&fitting.part!=='straight'){
+    const body=new THREE.MeshStandardMaterial({color:0x354047,roughness:.48});
+    const tube=(r1,r2,length,at,axis)=>{
+      const part=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,length,16),body);
+      part.quaternion.setFromUnitVectors(v(0,1,0),axis);
+      part.position.copy(at);group.add(part);
+    };
+    const place=outlet.clone().addScaledVector(dir,-radius*1.3);
+    if(fitting.part==='reducer')tube(radius*1.4,radius*.8,radius*2.1,place,dir);
+    else if(fitting.part==='cap')tube(radius*1.28,radius*1.28,radius*.55,outlet,dir);
+    else{
+      tube(radius*1.27,radius*1.27,radius*2.2,place,dir);
+      if(fitting.part==='tee'||fitting.part==='elbow')tube(radius*1.09,radius*1.09,radius*2.2,place.clone().add(v(0,radius,0)),v(0,1,0));
+      if(fitting.part==='valve'){
+        const handle=new THREE.Mesh(new THREE.BoxGeometry(radius*3.7,radius*.48,radius*.8),
+          new THREE.MeshStandardMaterial({color:0xac5439,roughness:.72}));
+        handle.position.copy(place).add(v(0,radius*1.45,0));handle.rotation.y=fitting.open/100*Math.PI/2;group.add(handle);
+      }
+    }
+  }
   // Not all five configurations need extra hoses.
   if(!group.children.some(o=>o.material===rubber))rubber.dispose();
   if(!group.children.some(o=>o.material===hose))hose.dispose();
@@ -309,15 +330,21 @@ function sumpWater(filter,uniforms){
         #include <colorspace_fragment>
       }`}));
   surface.rotation.x=-Math.PI/2;surface.position.y=height*.5;surface.renderOrder=3;volume.add(surface);
-  return volume;
+  return {volume,update(strength){
+    // Back-drain stops at the overflow lip. In the sump only, the return
+    // chamber can hold the reserve until the pump starts again.
+    volume.scale.y=1+(1-Math.min(1,strength*2))*.23;
+    volume.position.y=origin.y+height*.5*volume.scale.y;
+  }};
 }
 
-export function createFilterFlow(filter,tank,initialPercent) {
+export function createFilterFlow(filter,tank,initialPercent,configuration) {
   const group=new THREE.Group(),fixed=new THREE.Group(),water=new THREE.Group();
   group.name='Filter circuit';water.name='Moving water';group.add(fixed,water);
-  const p=plumbing(filter,tank,fixed),strength={value:normalFlow(initialPercent)},phase={value:0};
+  const p=plumbing(filter,tank,fixed,configuration),strength={value:normalFlow(initialPercent)},phase={value:0};
   const uniforms={strength,phase},projection=p.air?Math.max(0,p.outlet.y-p.surface)*.57:0;
-  if(filter.item.id==='sump')fixed.add(sumpWater(filter,uniforms));
+  const sump=filter.item.id==='sump'?sumpWater(filter,uniforms):null;
+  if(sump){fixed.add(sump.volume);sump.update(strength.value);}
   let sheet;
   if(p.air&&p.outlet.y>p.surface){
     sheet=spillway(p.outlet,p.width,p.surface,projection,uniforms);
@@ -337,6 +364,7 @@ export function createFilterFlow(filter,tank,initialPercent) {
       strength.value=THREE.MathUtils.damp(strength.value,target,4.5,dt);
       if(Math.abs(strength.value-target)<.006)strength.value=target;
       water.visible=strength.value>.005;
+      sump?.update(strength.value);
       if(water.visible)phase.value+=dt*(.23+.98*strength.value);
     }};
 }

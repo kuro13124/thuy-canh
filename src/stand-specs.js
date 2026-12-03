@@ -1,3 +1,4 @@
+import {tankVariantsById} from './tank-variants.js';
 export const standsByTank=Object.freeze({tank:'stand_cube',tank_long:'stand_long',tank_bow:'stand_bow'});
 export const tankSetImage=id=>`fresh/sets/${id}.webp`;
 
@@ -16,4 +17,9 @@ const supportedTanks=Object.freeze({
   stand_long:['tank_long'],
   stand_bow:['tank','tank_long','tank_bow']
 });
-export const standSupportsTank=(standId,tankId)=>Object.hasOwn(supportedTanks,standId)&&supportedTanks[standId].includes(tankId);
+const decks={stand_cube:[39.46,39.46],stand_long:[77.66,32.66],stand_bow:[85.16,42.16]};
+export function standSupportsTank(standId,tankId){
+  const tank=tankVariantsById[tankId],deck=decks[standId];
+  if(tank&&deck)return tank.width<=deck[0]&&tank.depth<=deck[1]&&tank.litres<100;
+  return Object.hasOwn(supportedTanks,standId)&&supportedTanks[standId].includes(tankId);
+}

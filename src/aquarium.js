@@ -27,7 +27,7 @@ const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = THREE.MathUtils.clamp;
 const TAU = Math.PI*2;
 const asset = (path) => window.AQUASAVE_ASSETS?.[path] || './'+path;
-const thumbnail = id => asset('fresh/thumbs/'+id+'.webp');
+const thumbnail = id => asset('fresh/thumbs/'+(itemsById[id]?.modelId??id)+'.webp');
 const loader = new GLTFLoader();
 const cache = new Map();
 let motionPreference;
@@ -55,6 +55,21 @@ function releaseResources(root) {
 
 function prepareTemplate(scene,item,sex) {
   scene.updateMatrixWorld(true);
+  if(item.kind==='tank'&&item.modelId){
+    const native=new THREE.Box3().setFromObject(scene,true).getSize(vec());
+    scene.scale.set(item.width/100/native.x,item.height/100/native.y,item.depth/100/native.z);
+    const container=new THREE.Group();container.add(scene);scene=container;
+    if(item.braced){
+      const w=item.width/100,d=item.depth/100,h=item.height/100;
+      const brace=new THREE.MeshStandardMaterial({color:0x70a593,roughness:.12,transparent:true,opacity:.46,depthWrite:false});
+      const rail=new THREE.BoxGeometry(w,.008,.034);
+      for(const z of [-d*.46,d*.46]){
+        const strip=new THREE.Mesh(rail,brace);strip.position.set(0,h-.018,z);container.add(strip);
+      }
+      const tie=new THREE.Mesh(new THREE.BoxGeometry(.048,.008,d),brace);tie.position.y=h-.018;container.add(tie);
+    }
+    scene.updateMatrixWorld(true);
+  }
   const box=new THREE.Box3().setFromObject(scene,true), size=box.getSize(vec());
   if(box.isEmpty()) throw new Error('Mô hình rỗng: '+item.name);
   // Plants and fish share a single coordinate system for vertex animation.
@@ -86,7 +101,11 @@ function prepareTemplate(scene,item,sex) {
       const mats=[].concat(obj.material);
       for(const m of mats) {
         if(item.kind==='stand'){finishStand(m);excludeFixtureLight(m);}
-        if(item.kind==='tank')aquariumGlass(m);
+        if(item.kind==='tank'){
+          aquariumGlass(m);
+          if(item.modelId&&!item.clear&&m.name==='Glass cross section')m.color.setHex(0x568778);
+          if(item.modelId&&!item.clear&&m.name==='Polished low iron glass')m.opacity=.075;
+        }
         if(m.transmission>0) {
           m.transmission=0;m.opacity=clamp(m.opacity*.14,.065,.18);m.transparent=true;
         }
@@ -111,7 +130,7 @@ function lease(item,sex) {
   let e=cache.get(key);
   if(!e) {
     e={refs:0,template:null,timer:0};
-    e.ready=loader.loadAsync(asset('fresh/models/'+item.id+'.glb'))
+    e.ready=loader.loadAsync(asset('fresh/models/'+(item.modelId??item.id)+'.glb'))
       .then(gltf=>{e.template=prepareTemplate(gltf.scene,item,sex);return e.template;});
     e.ready.catch(()=>{if(cache.get(key)===e)cache.delete(key);});
     cache.set(key,e);
@@ -202,13 +221,37 @@ function mediaRack(filter,count,onError) {
     piece.group.position.set(-w/2+(col+.5)*w/best.x-c.x*s,tier*h/best.y-piece.base.box.min.y*s,
       d/2-(row+.5)*d/best.z-c.z*s);
   }
-  function sync(n) {
+  function specimen(kind){
+    const group=new THREE.Group();
+    if(kind==='wool'||kind==='jmat'){
+      const mat=new THREE.MeshStandardMaterial({color:kind==='wool'?0xe4e2d2:0x377e86,roughness:.91});
+      for(let i=0;i<3;i++){
+        const pad=new THREE.Mesh(new THREE.BoxGeometry(.055,.008,.042),mat);
+        pad.position.set((i-1)*.002,i*.006,0);group.add(pad);
+      }
+    }else{
+      const mat=new THREE.MeshStandardMaterial({color:kind==='lava'?0x764336:0xcdbb99,roughness:.95});
+      const geometry=kind==='lava'?new THREE.DodecahedronGeometry(.006,0):new THREE.TorusGeometry(.0049,.0022,6,12);
+      for(let i=0;i<15;i++){
+        const particle=new THREE.Mesh(geometry,mat);
+        particle.position.set((i%5-2)*.010,.006+(i%2)*.004,(Math.floor(i/5)-1)*.012);
+        particle.rotation.set(i*.38,i*.27,i*.41);group.add(particle);
+      }
+    }
+    const box=new THREE.Box3().setFromObject(group,true);
+    return {group,base:{box,size:box.getSize(vec())},dispose(){group.removeFromParent();releaseResources(group);}};
+  }
+  function sync(n,additional=[]) {
     n=clamp(Math.floor(n)||0,0,slots);
-    while(pieces.length>n)pieces.pop().dispose();
-    while(pieces.length<n) {
+    const sequence=[...Array(n).fill('matrix'),...additional].slice(0,slots);
+    const firstChanged=pieces.findIndex((piece,i)=>piece.kind!==sequence[i]);
+    if(firstChanged>=0)while(pieces.length>firstChanged)pieces.pop().dispose();
+    while(pieces.length<sequence.length) {
       const index=pieces.length;
-      const part=instance(itemsById.matrix,p=>place(p,index),onError);
+      const kind=sequence[index],part=kind==='matrix'?instance(itemsById.matrix,p=>place(p,index),onError):specimen(kind);
+      part.kind=kind;
       pieces.push(part);socket.add(part.group);
+      if(part.base)place(part,index);
     }
   }
   sync(count);
@@ -769,7 +812,7 @@ function layoutPlant(p,i,t) {
   const a=p.site?[2*p.site.x-1,2*p.site.z-1]:gardenCorners[p.patch?.corner]||plantingSites[p.item.id]||[0,-.4];
   p.model.traverse(n=>{if(n.isMesh)for(const m of [].concat(n.material))m.userData.lowerLeaves.value=(p.patch?.lowerLeaves??100)/100;});
   p.group.rotation.y=yaw;
-  p.group.scale.setScalar(scale);
+  p.group.scale.set(scale,p.patch?.placement==='emergent'?scale*1.17:scale,scale);
   const x=t.centre.x+a[0]*Math.max(0,(b.x-width*scale)/2)-(cos*c.x+sin*c.z)*scale;
   const z=t.centre.z+a[1]*Math.max(0,(b.z-depth*scale)/2)-(cos*c.z-sin*c.x)*scale;
   const mounted=p.patch?.placement==='hardscape';
@@ -783,7 +826,8 @@ function layoutPlant(p,i,t) {
     p.mountStone.position.set(c.x,p.base.box.min.y-height*.57,c.z);
     lift=height*scale*.83;
   }else if(p.patch?.placement==='buried')lift=-Math.min(s.y*scale*.20,b.y*.042);
-  p.group.position.set(x,bedHeight(t,x,z)-p.base.box.min.y*scale-.0012+lift,z);
+  const base=p.patch?.placement==='emergent'?t.surface-s.y*p.group.scale.y*.28:bedHeight(t,x,z)-.0012+lift;
+  p.group.position.set(x,base-p.base.box.min.y*p.group.scale.y,z);
 }
 
 
@@ -1032,10 +1076,11 @@ export function mountAquarium(container,options={}) {
       const site=positionOf(state,filter.item.id);
       const fb=filterPosition(filter,inside,standFit,site);
       filter.mountedBox=fb;filter.mountX=site?.x;
-      flow=createFilterFlow(filter,inside,state.flowPercent);stage.scene.add(flow.group);
+      flow=createFilterFlow(filter,inside,state.flowPercent,state.ecology?.workshop?.filter);stage.scene.add(flow.group);
       box.union(fb);
       if(flow.fixed.children.length)box.expandByObject(flow.fixed,true);
-      if(!filter.media)filter.media=mediaRack(filter,state.matrixCount,error);else filter.media.sync(state.matrixCount);
+      if(!filter.media)filter.media=mediaRack(filter,state.matrixCount,error);
+      filter.media.sync(state.matrixCount,state.ecology?.workshop?.filter?.media);
       filter.media.ready.then(()=>stage?.invalidate());
     }
     equipmentFrame=box;placeFixture();frameEquipment(reset);
@@ -1136,6 +1181,7 @@ export function mountAquarium(container,options={}) {
   }
   let lastRoomX,lastRoomZ;
   function setContents(next={}) {
+    const beforePipe=state.ecology?.workshop?.filter?.pipe;
     const previousTank=state.tankId,previousIncident=state.ecology?.lastPredation?.id;
     state={...state,...next};
     if(backup){backup.setContents(state);return;}
@@ -1191,10 +1237,10 @@ export function mountAquarium(container,options={}) {
       if(inside)refreshFilter();
     } else if(filter?.media){
       if(filter.mountX!==positionOf(state,filterId)?.x)refreshFilter(false);
-      filter.media.sync(state.matrixCount);filter.media.ready.then(()=>stage?.invalidate());
-      if(flow&&inside.surface!==previousSurface){
+      filter.media.sync(state.matrixCount,state.ecology?.workshop?.filter?.media);filter.media.ready.then(()=>stage?.invalidate());
+      if(flow&&(inside.surface!==previousSurface||JSON.stringify(beforePipe)!==JSON.stringify(state.ecology?.workshop?.filter?.pipe))){
         removeGenerated(flow.group);
-        flow=createFilterFlow(filter,inside,state.flowPercent);stage.scene.add(flow.group);
+        flow=createFilterFlow(filter,inside,state.flowPercent,state.ecology?.workshop?.filter);stage.scene.add(flow.group);
       }
     }
     const site=positionOf(state,fixtureId);

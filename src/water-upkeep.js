@@ -1,6 +1,7 @@
 import {itemsById} from './catalog.js';
 import {coverTransmissionPercent as transmission,illuminatedHours,lampFactor,lightExposure,lightStartHour} from './lighting.js';
 import {setWaterSource,topOffMinerals} from './mineral-water.js';
+import {thermalGoal} from './aquarium-workshop.js';
 
 const HOUR=3_600_000;
 const ROOM_TEMP=22;
@@ -127,9 +128,9 @@ function band(value,speed,step,min,max) {
 }
 
 export function upkeepInterval(tank,flow,load,decay) {
-  const u=tank.upkeep,goal=u.heaterTarget??ROOM_TEMP;
-  const heat=Math.sign(goal-u.temperature)*.8;
-  const temp=band(u.temperature,heat,1,ROOM_TEMP,30);
+  const u=tank.upkeep,goal=tank.workshop?thermalGoal(tank):u.heaterTarget??ROOM_TEMP;
+  const heat=Math.abs(goal-u.temperature)>EPS?Math.sign(goal-u.temperature)*.8:0;
+  const temp=band(u.temperature,heat,1,tank.workshop?16:ROOM_TEMP,tank.workshop?32:30);
   const evaporation=(.059+.002*(temp.value-ROOM_TEMP)+.012*flow)/Math.sqrt(itemsById[tank.id].capacity/6);
   const filmRate=.038+.046*Math.min(2,load)+.095*decay-.020*flow-(u.skimmerOn?1.2:0);
   const film=band(u.film,filmRate,10,0,100);
@@ -139,7 +140,7 @@ export function upkeepInterval(tank,flow,load,decay) {
   const bubble=u.airPumpOn?stoneOutput(stone.value)/100:0;
   const untilTarget=heat?(goal-u.temperature)/heat:Infinity;
   return {hours:Math.min(temp.hours,untilTarget,film.hours,cover.hours,stone.hours),
-    thermal:temp.value-ROOM_TEMP,film:film.value/100,bubble,light:transmission(cover.value)/100,
+    temperature:temp.value,thermal:temp.value-ROOM_TEMP,film:film.value/100,bubble,light:transmission(cover.value)/100,
     heat,goal,evaporation,filmRate,scaleRate,wearRate};
 }
 

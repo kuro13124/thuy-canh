@@ -184,3 +184,10 @@
   .studio dialog.modal[data-kind="menu"] {background:#253f59;-webkit-backdrop-filter:none;backdrop-filter:none;}
   .studio .studio-menu-grid>button,.studio .volume-control {border-color:#9eb5c7;}
 }
+.workshop{display:grid;gap:12px}
+.studio .workshop .panel{padding:16px}
+.workshop h2{margin:0 0 10px;font-size:18px}
+.workshop p,.workshop li{font-size:13px;line-height:1.5}
+.workshop-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:10px 0}
+.workshop-form .setup-field{display:grid;gap:4px;font-size:12px}
+.workshop-form :is(button,select){min-height:44px}

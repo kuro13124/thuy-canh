@@ -1,4 +1,5 @@
 import {lamps} from './lighting.js';
+import {tankVariants} from './tank-variants.js';
 
 // Prices, tank tiers and stocking limits are game values, denominated in VND.
 const fish = [
@@ -72,6 +73,6 @@ const filters = [
 const matrix = {id:'matrix',kind:'media',name:'Vật liệu lọc Matrix',price:15000,color:'slate',
   description:'Một phần đá xốp cho vi sinh bám. Mỗi phần chiếm một ngăn Matrix trong bộ lọc đang lắp.'};
 
-export const catalog=Object.freeze([...tanks,...fish,...plants,...filters,matrix,...lamps].map(Object.freeze));
+export const catalog=Object.freeze([...tanks,...tankVariants,...fish,...plants,...filters,matrix,...lamps].map(Object.freeze));
 export const itemsById=Object.freeze(Object.fromEntries(catalog.map(item=>[item.id,item])));
 export const groupNames=Object.freeze({tank:'Hồ cá',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Bộ lọc',media:'Vật liệu lọc',lamp:'Đèn hồ'});

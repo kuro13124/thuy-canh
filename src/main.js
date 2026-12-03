@@ -25,6 +25,8 @@ import {servePortion,setLightHours,skimLeftovers} from './husbandry.js';
 import {groupNames as baseGroups,itemsById as baseItems} from './catalog.js';
 import {hardscapeItems,hardscapeById} from './studio-hardscape.js';
 import {studioSupplies,studioSuppliesById,supplyForCare} from './studio-supplies.js';
+import {workshopPanel} from './aquarium-workshop-panel.js';
+import {diets} from './aquarium-workshop.js';
 import {setTankPump,rinseTankFilter,changeTankWater,primeTankCycle} from './water.js';
 import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView} from './ecology.js';
 import {mountStudioRoom} from './studio-world.js';
@@ -37,7 +39,7 @@ const money = n => `${num(n)} ₫`;
 const currentGoalName = () => state.hasTank && state.goal.name==='Hồ cá đầu tiên'?'Quỹ chăm hồ':state.goal.name;
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset = name => window.AQUASAVE_ASSETS?.[name] || `./${name}`;
-const img = id => asset(!studio&&Object.hasOwn(standsByTank,id)?tankSetImage(id):`fresh/thumbs/${id}.webp`);
+const img = id => asset(!studio&&Object.hasOwn(standsByTank,id)?tankSetImage(id):`fresh/thumbs/${baseItems[id]?.modelId??id}.webp`);
 const studio=document.documentElement.dataset.edition==='studio';
 const game=studio?createGameStore({edition:'studio'}):savingsGame;
 const roomLens=studio?roomZoomPreference(()=>window.localStorage):null;
@@ -55,7 +57,7 @@ function chooseRoomZoom(value){
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
 let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false;
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
-const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog;
+const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog.filter(item=>!item.studioOnly);
 const groupNames={...baseGroups,stand:'Kệ đỡ',substrate:'Nền cát',rock:'Đá trang trí',supply:'Vật tư'};
 const socialNote=id=>{
   const p=socialProfile(id);
@@ -482,6 +484,8 @@ function renderStudioCare(){
     const filters=Object.keys(tank.filters);
     const fitted=filters.length?`<label class="room-picker">Lọc đang lắp <select id="filter-select">${filters.map(key=>`<option value="${key}" ${key===tank.filterId?'selected':''}>${items[key].name}</option>`).join('')}</select></label>`:'';
     content=fitted+pumpButton(id,tank.filterId,eco.water)+waterDashboard(id,tank.filterId,eco.water)+`<div class="condition-grid">${conditionRow(eco,'waste')}${conditionRow(eco,'algae')}</div>`;
+  }else if(studioGroup==='workshop'){
+    content=workshopPanel(state,tank);
   }else{
     prefs.habitatOpen=true;
     const slot=eco.welfare?.quarantine;
@@ -511,7 +515,7 @@ function shopCategory(category){
   storeFilter=category;shopQuery='';
   if(route==='cua-hang')renderShop();else location.hash='cua-hang';
 }
-const hasSupplyIcon=item=>item.kind==='supply'&&item.action!=='buyFood';
+const hasSupplyIcon=item=>item.kind==='supply'&&(item.action!=='buyFood'||item.diet);
 function supplyArt(item){
   return `<span class="supply-art" aria-hidden="true">${icon(item.icon,44)}</span>`;
 }
@@ -520,11 +524,15 @@ function showStudioFeed(){
   if(!id||!food)return;
   const usable=food.spoiled?0:food.remaining;
   const bags=studioSupplies.filter(it=>it.action==='buyFood'&&state.inventory[it.id]>0);
+  const setup=state.tanks[id].workshop;
   modal('studio-feed',modalHeading('Utensils','Rải thức ăn',items[id].name)+`
-    <div class="studio-jar"><span>${food.spoiled?'Thức ăn trong hũ đã hỏng':'Thức ăn trong hũ'}</span><strong>${num(usable)} muỗng</strong></div>
+    <div class="studio-jar"><span>${food.spoiled?'Thức ăn trong hũ đã hỏng':diets[state.tanks[id].workshop?.diet]?.name??'Thức ăn trong hũ'}</span><strong>${num(usable)} muỗng</strong></div>
     ${usable?`<form id="studio-meal-form" data-room="${id}"><label>Số muỗng muốn rải <input required name="scoops" type="number" inputmode="numeric" min="1" max="${usable}" step="1" value="1"></label>
     <p class="form-error" role="alert"></p><button class="primary full" type="submit">${icon('Utensils',17)} Rải vào hồ</button></form>`:''}
-    <div class="life-actions">${bags.map(it=>`<button class="small-button" data-act="studio-setup" data-id="${it.id}">Mở ${it.name.toLowerCase()} · ${state.inventory[it.id]} trong kho</button>`).join('')}
+    <div class="life-actions">${Object.entries(setup?.foodBins??{}).filter(([,b])=>b.jar.remaining>0).map(([key])=>
+      `<button class="small-button" data-act="studio-workshop-action" data-id="setDiet" data-value="${key}">Dùng ${diets[key]?.name??'hũ cơ bản'}</button>`).join('')}
+    ${setup?.diet==='shrimp'?`<button class="small-button" data-act="studio-workshop-action" data-id="prepareMeat" data-value="${!setup.preparedFood}">${setup.preparedFood?'Tép hoặc thịt đã sơ chế':'Dùng phần đã sơ chế'}</button>`:''}
+    ${bags.map(it=>`<button class="small-button" data-act="studio-setup" data-id="${it.id}">Mở ${it.name.toLowerCase()} · ${state.inventory[it.id]} trong kho</button>`).join('')}
     <button class="small-button" data-act="studio-food-shop">Mua thức ăn</button></div>`);
 }
 function studioShopAction(item){
@@ -1094,6 +1102,12 @@ document.addEventListener('click',async e=>{
     if(act==='studio-menu')modal('menu',studioControls(soundOn,volume,img('goldfish')));
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
+    if(act==='studio-workshop-action'){
+      const tank=state.tanks[state.activeTankId];
+      const setting=id==='setEmergent'?{key:value,enabled:tank.garden.patches.find(p=>p.key===value)?.bed?.placement!=='emergent'}:
+        ['setCo2','switchSupplyPower','prepareMeat'].includes(id)?value==='true':value;
+      await perform(async()=>{await game.habitat(id,setting,tank.id);if(modalKind==='studio-feed')showStudioFeed();});return;
+    }
     if(act==='studio-room-exit'){setVisit(false);return;}
     if(act==='studio-clear-item'){clearRoomItem();return;}
     if(act==='studio-zoom-lock'){roomLens.toggleLock();showRoomZoom(roomLens);return;}
@@ -1295,6 +1309,17 @@ document.addEventListener('change',e=>{
   });
 });
 document.addEventListener('submit',e=>{
+  if(studio&&e.target.matches('[data-workshop]')){
+    e.preventDefault();
+    const form=e.target,fields=new FormData(form),action=form.dataset.workshop;
+    let value=fields.get('value');
+    if(action==='setMediaPack')value=fields.getAll('media').filter(id=>id!=='none');
+    if(action==='setPumpSpec')value={type:fields.get('type'),turnover:Number(fields.get('turnover')),speed:Number(fields.get('speed'))};
+    if(action==='setPipePart')value={mm:Number(fields.get('mm')),part:fields.get('part'),open:Number(fields.get('open'))};
+    if(action==='setChiller'||action==='setHeater')value=value==='off'?null:Number(value);
+    perform(()=>game.habitat(action,value,state.activeTankId));
+    return;
+  }
   e.preventDefault();
   if(e.target.id==='studio-meal-form')perform(async()=>{
     const count=Number(e.target.elements.scoops.value),room=e.target.dataset.room;

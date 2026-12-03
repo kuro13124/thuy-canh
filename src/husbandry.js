@@ -2,6 +2,7 @@ import {itemsById} from './catalog.js';
 import {fryCount} from './breeding.js';
 import {lightStartHour,lightExposure,lampLitAt} from './lighting.js';
 import {feedingAccess} from './fish-welfare.js';
+import {mealNutrition} from './aquarium-workshop.js';
 
 const HOUR=3_600_000;
 const DAY=24;
@@ -84,7 +85,7 @@ function serveMeal(tank,offered,portion,time,nutrition,spoons) {
       care.lastEatenAt=time;
     }else if(previous===undefined){care.lastEatenAt=null;care.mealStrength=0;}
   }
-  care.fullness=fullness+eaten*nutrition;
+  care.fullness=Math.min(100,fullness+eaten*nutrition*mealNutrition(tank));
   care.fullnessAt=time;
   care.lastPortion=portion;
 }

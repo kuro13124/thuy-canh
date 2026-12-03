@@ -2,6 +2,7 @@ import {buyLamp} from './lighting.js';
 import {itemsById} from './catalog.js';
 import {territoryIssue} from './fish-care.js';
 import {quarantinePurchaseIssue} from './fish-welfare.js';
+import {gearSettings} from './aquarium-workshop.js';
 
 const format = new Intl.NumberFormat('vi-VN');
 const itemFor = id => Object.hasOwn(itemsById,id) ? itemsById[id] : null;
@@ -39,6 +40,7 @@ export function purchaseIssue(state,id,target=state.activeTankId,modern=true,qua
   if (!item) return 'Vật phẩm này không có trong cửa hàng.';
   const tank = state.tanks[target];
   if (item.kind === 'tank') {
+    if(item.studioOnly&&!state.inventory)return 'Mẫu hồ này dành cho Thủy Cảnh.';
     if (Object.hasOwn(state.tanks,id)) return 'Bạn đã sở hữu hồ này.';
   } else {
     if (!tank || target !== state.activeTankId) return 'Hãy mua hồ hoặc chọn đúng hồ trước.';
@@ -58,7 +60,7 @@ export function purchaseIssue(state,id,target=state.activeTankId,modern=true,qua
     }
     if (item.kind === 'media') {
       if (!tank.filterId) return 'Hãy mua và lắp một bộ lọc cho hồ trước.';
-      if (tank.filters[tank.filterId] >= itemsById[tank.filterId].mediaSlots) return 'Ngăn Matrix của bộ lọc đang lắp đã đầy.';
+      if (tank.filters[tank.filterId]+(gearSettings(tank)?.media.length||0) >= itemsById[tank.filterId].mediaSlots) return 'Khoang vật liệu của bộ lọc đang lắp đã đầy.';
     }
   }
   return state.balance < item.price ? 'Cần thêm '+format.format(item.price-state.balance)+' ₫ để mua.' : '';

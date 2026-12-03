@@ -23,7 +23,7 @@ export function itemType(item,state){
   return item.action==='buyFood'?'Thức ăn':stockKinds[item.kind]||'Vật phẩm';
 }
 const clamp=n=>Math.min(1,Math.max(0,n));
-const thumb=(item,img)=>item.kind==='supply'&&item.action!=='buyFood'?'<span class="setup-supply-icon">'+icon(symbol(item),26)+'</span>':'<img src="'+img(item.id)+'" alt="">';
+const thumb=(item,img)=>item.kind==='supply'&&(item.action!=='buyFood'||item.diet)?'<span class="setup-supply-icon">'+icon(symbol(item),26)+'</span>':'<img src="'+img(item.id)+'" alt="">';
 
 export function installedItems(state,room){
   const rows=[];

@@ -40,7 +40,7 @@ function siteStress(p) {
 
 // Accumulate exposure up to each care transaction. A capsule bought at dusk or
 // an exposed rhizome corrected before the next tick only affects elapsed time.
-export function accumulatePlantBeds(patches,from,to) {
+export function accumulatePlantBeds(patches,from,to,workshop) {
   if(to<=from)return;
   for(const p of patches) {
     const b=p.bed;
@@ -49,17 +49,18 @@ export function accumulatePlantBeds(patches,from,to) {
     let t=from;
     while(t<to){
       let stop=to;
-      for(const mark of [b.tabUntil,b.meltUntil,b.establishUntil])if(mark>t&&mark<stop)stop=mark;
+      for(const mark of [b.tabUntil,b.meltUntil,b.establishUntil,workshop?.soilUntil])if(mark>t&&mark<stop)stop=mark;
       const days=(stop-t)/DAY;
       if(stress){
         b.loss+=days*(stress==='roots-exposed'?1.8:stress==='rhizome-rot'?4:3);
       }else if(t<b.meltUntil){
         b.loss+=days*2.8;
       }else{
-        const hasTab=b.placement==='substrate'&&t<b.tabUntil;
+        const hasTab=b.placement==='substrate'&&(t<b.tabUntil||t<(workshop?.soilUntil??0));
         const nutrition=!rootFeeder?1:form==='stem'?(hasTab?1.08:.92):(hasTab?1.24:.74);
         const fraction=t<b.establishUntil?.5:1;
-        b.growthDays+=days*nutrition*fraction;
+        const carbon=workshop?.co2&&workshop.power!==false&&b.placement!=='emergent'?1.16:1;
+        b.growthDays+=days*nutrition*fraction*carbon;
         b.viableDays+=days*fraction;
       }
       t=stop;

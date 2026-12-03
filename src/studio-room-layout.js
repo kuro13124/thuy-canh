@@ -1,4 +1,5 @@
 import {standsByTank,standSupportsTank} from './stand-specs.js';
+import {tankVariants} from './tank-variants.js';
 export {standSupportsTank} from './stand-specs.js';
 
 export const ROOM_WIDTH=4.4, ROOM_DEPTH=3.5;
@@ -8,6 +9,7 @@ const sizes={
   tank_long:[.762,.312,0,.32],stand_long:[.779,.3363,.00365,.42],
   tank_bow:[.835,.495,.045,.481],stand_bow:[.854,.514,.045,.49]
 };
+for(const tank of tankVariants)sizes[tank.id]=[tank.width/100,tank.depth/100,0,tank.height/100];
 export const roomFootprints=Object.freeze(Object.fromEntries(Object.entries(sizes).map(
   ([id,[width,depth,offsetZ,height]])=>[id,Object.freeze({width,depth,offsetZ,height})]
 )));
@@ -15,7 +17,7 @@ export const isRoomFurniture=id=>Object.hasOwn(roomFootprints,id);
 const wallDistance=.02;
 const furnitureGap=.018;
 const ownedStand=(state,id)=>Object.hasOwn(state.stands,id)?state.stands[id]:null;
-const isTank=id=>Object.hasOwn(standsByTank,id);
+const isTank=id=>Object.hasOwn(roomFootprints,id)&&!id.startsWith('stand_');
 export function tankOnStand(state,standId){
   return Object.values(state.tanks).find(t=>t.standId===standId)??null;
 }

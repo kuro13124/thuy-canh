@@ -5,6 +5,7 @@ import {fishLengthAt,removeLifeFish,transferFromQuarantine} from './fish-life.js
 import {consumeFood} from './garden-life.js';
 import {lampLitAt} from './lighting.js';
 import {stockingIssue} from './tanks.js';
+import {diets,foodSuitability,temperatureAppetite} from './aquarium-workshop.js';
 
 const HOUR=3_600_000,DAY=24*HOUR;
 const hold=28*DAY;
@@ -34,15 +35,18 @@ export function feedingAccess(tank,time) {
   if(!tank.welfare)return null;
   const counts={surface:0,middle:0,bottom:0},eaten={surface:0,middle:0,bottom:0};
   let nocturnal=0;
+  const eligible={surface:0,middle:0,bottom:0};
   for(const f of tank.fishLife.fish) {
     if(f.bagUntil>time)continue;
-    counts[feedingGroup(f.id)]++;
+    const group=feedingGroup(f.id);
+    counts[group]++;
+    eligible[group]+=foodSuitability(tank,f.id,time)*temperatureAppetite(tank,f.id);
     if(f.id==='kuhli')nocturnal++;
   }
-  const total=counts.surface+counts.middle+counts.bottom,mode=tank.welfare.feedMode;
+  const total=counts.surface+counts.middle+counts.bottom,mode=diets[tank.workshop?.diet]?.mode??tank.welfare.feedMode;
   function distribute(portion,nearest,furthest) {
     for(const [group,access] of [[nearest,1],['middle',.94],[furthest,.30]]){
-      const take=Math.min(counts[group]-eaten[group],portion*access);
+      const take=Math.min(Math.max(0,eligible[group]-eaten[group]),portion*access);
       eaten[group]+=take;portion-=take;
     }
   }

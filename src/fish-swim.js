@@ -39,7 +39,8 @@ export function swim(f,i,t,time,feeding,flow,ecology,decor,bedHeight) {
   const targetRest=Number(resting);
   f.restFraction??=targetRest;
   f.restFraction+=(targetRest-f.restFraction)*-Math.expm1(-dt*.5);
-  const activity=(1-lowOxygen*.44)*(1-.62*f.restFraction)*(specimen?.stress||specimen?.temperatureIssue ? .72 : 1);
+  const thermal=ecology?.workshop?.thermalLoad?.[f.item.id]||0;
+  const activity=(1-lowOxygen*.44)*(1-.62*f.restFraction)*(specimen?.stress||specimen?.temperatureIssue ? .72 : 1)*(1-.0045*thermal);
   f.lastSwimTime=time;f.swimDelay=(f.swimDelay??0)+dt*(1-activity);
   time-=f.swimDelay;
   const b=t.size,phase=i*2.39996;

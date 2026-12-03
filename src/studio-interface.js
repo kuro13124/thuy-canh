@@ -56,7 +56,7 @@ export function studioOverview(state,img){
     <div class="studio-stock-list">${counts.size?[...counts].map(([id,total])=>`<button class="studio-species" data-id="${id}" data-act="inspect"><img src="${img(id)}" alt=""><span><b>${itemsById[id].name}</b><small>${total} cá thể</small></span>${icon('ChevronRight',16)}</button>`).join(''):'<p>Hồ đang chờ đàn cá đầu tiên.</p>'}</div></section>`;
 }
 
-export const careGroups={daily:['Hằng ngày','Utensils'],water:['Nước & lọc','Droplet'],advanced:['Chuyên sâu','Sprout']};
+export const careGroups={daily:['Hằng ngày','Utensils'],water:['Nước & lọc','Droplet'],advanced:['Chuyên sâu','Sprout'],workshop:['Thiết lập hồ','SlidersHorizontal']};
 export function studioCareShell(picker,group,content){
   return `<div class="studio-title"><h1>Chăm sóc</h1>${picker}</div>
     <div class="studio-segments" role="group" aria-label="Nhóm chăm sóc">${Object.entries(careGroups).map(([id,[name,symbol]])=>`<button data-act="studio-group" data-id="${id}" aria-pressed="${id===group}">${icon(symbol,16)} ${name}</button>`).join('')}</div>

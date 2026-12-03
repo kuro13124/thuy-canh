@@ -15,7 +15,7 @@ function category(item){
   return 'gear';
 }
 function thumbnail(item,img){
-  if(item.kind==='supply'&&item.action!=='buyFood')return '<span class="room-stock-glyph">'+icon(item.icon,24)+'</span>';
+  if(item.kind==='supply'&&(item.action!=='buyFood'||item.diet))return '<span class="room-stock-glyph">'+icon(item.icon,24)+'</span>';
   return '<img src="'+img(item.id)+'" alt="" decoding="async">';
 }
 function heldRow({item,quantity},img,state){

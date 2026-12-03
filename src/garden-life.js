@@ -93,7 +93,7 @@ export function advanceGarden(tank,end) {
   const care=tank.environment.husbandry;
   let scraps=care?.leftovers||0, cursor=start;
   function decayUntil(stop) {
-    if(tank.plantHabitat)accumulatePlantBeds(g.patches,cursor,stop);
+    if(tank.plantHabitat)accumulatePlantBeds(g.patches,cursor,stop,tank.workshop);
     if(tank.lighting)tank.lighting.gardenDose+=plantLightDose(tank,cursor,stop);
     const decayed=decomposedFood(scraps,(stop-cursor)/HOUR,care?.lastSpoons!==undefined);
     g.decomposedFood+=decayed;scraps-=decayed;cursor=stop;
