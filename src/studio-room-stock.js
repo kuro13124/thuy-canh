@@ -50,7 +50,7 @@ export function roomStockSheet(state,img,{section='stored',filter='all'}={}){
   const targets=Object.keys(state.tanks);
   const roomChoice=targets.length>1?'<label class="room-stock-target">Hồ đang chọn <select id="room-stock-target">'+targets.map(id=>'<option value="'+id+'" '+(id===state.activeTankId?'selected':'')+'>'+studioItem(id).name+'</option>').join('')+'</select></label>':'';
   const list=shown.length?'<div class="room-stock-items" aria-label="'+(held?'Vật phẩm trong kho':'Vật phẩm đã đặt')+'">'+shown.map(row=>held?heldRow(row,img,state):placedRow(row,state,img)).join('')+'</div>':
-    '<p class="room-stock-empty">'+(held?'Kho đang trống. Mua một chiếc kệ hoặc hồ để bắt đầu.':'Chưa có vật phẩm nào được đặt.')+'</p>';
+    '<p class="room-stock-empty">'+(held?'Kho đang trống. Mở Cửa hàng để mua thêm vật phẩm.':'Chưa có vật phẩm nào được đặt.')+'</p>';
   return '<section class="room-stock-content"><header class="room-stock-head"><h2 id="dialog-title">Kho vật phẩm</h2><button type="button" class="room-stock-shop" data-act="studio-room-shop" aria-label="Cửa hàng" title="Cửa hàng">'+icon('ShoppingBag',17)+'<span>Cửa hàng</span></button></header>'+
     '<div class="room-stock-tabs" aria-label="Vị trí vật phẩm">'+tabs+'</div>'+roomChoice+filters+list+'</section>';
 }

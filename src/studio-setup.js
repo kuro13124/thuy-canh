@@ -103,7 +103,7 @@ function viewportMarkup(item,header,stock,fields,commitButton){
         <p class="placement-hint"></p>
         ${isFurniture(item)?`<div class="placement-rotation" role="group" aria-label="Xoay vật">
           <button type="button" data-room-rotate="-1" aria-label="Xoay trái 15 độ">${icon('RotateCcw',17)}</button>
-          <output class="placement-angle" aria-label="Hướng xoay">0°</output>
+          <output class="placement-angle">Góc 0°</output>
           <button type="button" data-room-rotate="1" aria-label="Xoay phải 15 độ">${icon('RotateCcw',17)}</button>
         </div>`:''}
         ${fields?'<div class="setup-fields">'+fields+'</div>':''}
