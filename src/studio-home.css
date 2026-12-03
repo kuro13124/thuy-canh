@@ -34,7 +34,7 @@ html.studio{
 .studio-funds,.studio-round,.studio-dock,.room-build,#tank-feed .feed,.studio-furniture-picks button,.studio-readings button,.studio-stock-list:has(button){
   border:1px solid var(--glass-edge);background:var(--glass-fill);box-shadow:var(--glass-shadow);
 }
-.studio-funds,.studio-round,.room-build,#tank-feed .feed,.enter-room-control,.room-leave,.room-recenter,.visit-inventory{
+.studio-funds,.studio-round,.room-build,#tank-feed .feed,.enter-room-control,.room-leave,.room-task,.visit-inventory{
   min-height:44px;justify-content:center;gap:8px;border-radius:999px;font-weight:610;
 }
 .studio-funds{padding:0 15px 0 6px;color:var(--sea-ink);font-size:13px}
@@ -69,7 +69,7 @@ html.studio{
   align-items:flex-start;gap:12px;pointer-events:none;
 }
 .studio-view-actions>*{pointer-events:auto}
-.studio-view-actions .studio-round,.studio .world-stage .room-picker,.room-leave,.room-recenter,.visit-inventory{
+.studio-view-actions .studio-round,.studio .world-stage .room-picker,.room-leave,.room-task,.room-current-tank,.visit-inventory{
   color:#f7fcff;background:var(--hud-fill);border:1px solid #f4fdff66;
   box-shadow:var(--glass-shadow);
   backdrop-filter:blur(16px) saturate(144%);-webkit-backdrop-filter:blur(16px) saturate(144%);
@@ -154,7 +154,6 @@ body.room-entered :is(.studio-head,.studio-dock,#studio-below,.studio-hero-capti
 body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:flex;position:absolute;z-index:4;align-items:center;gap:8px}
 .room-visit-bar{top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));justify-content:space-between;pointer-events:none}
 .room-visit-bar>*{pointer-events:auto}
-.room-visit-water{display:flex;align-items:center;gap:8px}
 .room-picked:not([hidden]){
   position:absolute;z-index:4;top:calc(max(12px,env(safe-area-inset-top)) + 51px);
   left:max(14px,env(safe-area-inset-left));display:flex;align-items:center;gap:2px;
@@ -165,11 +164,13 @@ body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:fl
 .room-picked button{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:22px;background:transparent;color:inherit;font:inherit}
 .room-picked button:first-of-type{font-weight:650}
 .room-visit-tools{bottom:max(18px,env(safe-area-inset-bottom));right:max(16px,env(safe-area-inset-right))}
-.room-leave,.room-recenter{display:inline-flex;align-items:center;padding:0 15px 0 5px;font-size:13px}
-.room-recenter{width:47px;min-height:47px;padding:0}
+.room-leave,.room-task,.room-current-tank{display:inline-flex;align-items:center;font-size:13px}
+.room-leave{padding:0 15px 0 5px}
+.room-task,.room-current-tank{min-height:44px;padding:5px 12px}
+.room-current-tank{max-width:55vw;border-radius:999px;text-align:right}
 .room-view-tools{display:flex;align-items:flex-start;gap:7px}
 .room-lens{position:relative;color:#f3f9ff;font-size:13px;line-height:1.2}
-.room-lens summary,.room-lamp{
+.room-lens summary{
   display:flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;
   color:#f5faff;border-radius:999px;border:1px solid #e5f7ff68;background:var(--hud-fill,#223e55dd);
   box-shadow:inset 0 1px 1px #fff5,0 2px 8px #07132125;cursor:pointer;
@@ -177,8 +178,6 @@ body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:fl
 .room-lens summary{padding:0 11px;font-weight:650;font-variant-numeric:tabular-nums;list-style:none}
 .room-lens summary::-webkit-details-marker{display:none}
 .room-lens summary:focus-visible{outline:2px solid #d2faff;outline-offset:2px}
-.room-lamp[hidden]{display:none}
-.room-lamp[aria-pressed=true]{color:#48330d;background:#ffe6aa}
 .room-lens[open]{z-index:6}
 .room-lens-panel{
   position:absolute;right:0;top:calc(100% + 7px);width:186px;padding:6px 10px 10px;
@@ -190,18 +189,25 @@ body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:fl
 .room-lens-heading button{min-width:46px;color:#d5efff}
 .room-lens-panel [data-room-zoom]{display:block;width:100%;height:44px;margin:0;accent-color:#d5f3ff;cursor:pointer}
 .room-lens-panel [data-act="studio-zoom-lock"]{width:100%;background:#e7f6ff1c;border:1px solid #deefff38}
+.room-lens-panel [data-act="reset"]{width:100%;margin-top:4px}
 .room-lens-panel [aria-pressed=true]{color:#143649;background:#d6f1ff}
 .room-lens-panel :disabled{opacity:.5}
 .room-visit-tools .room-lens-panel{top:auto;bottom:calc(100% + 8px);left:0;right:auto}
 .placement-scene-tools .room-lens-panel{left:0;right:auto}
+@media(orientation:portrait){
+  .studio .room-visit-tools .room-lens{position:absolute;right:0;bottom:calc(100% + 8px)}
+  .studio .room-visit-tools .room-lens-panel{left:auto;right:0}
+}
 @media(max-width:430px) and (orientation:portrait){
-  .studio .room-visit-tools .room-recenter{position:absolute;right:0;bottom:calc(100% + 8px)}
-  .studio .room-visit-tools .room-lamp{position:absolute;right:0;bottom:calc(100% + 60px)}
-  .studio .room-visit-tools .room-film{position:static}
   .placement-scene-tools .room-lens-panel{left:auto;right:0}
 }
 .studio .visit-inventory{min-height:48px;font-size:14px;padding-inline:5px 17px}
 .studio .visit-inventory>.icon{color:#fff;background:#416c8b}
+@media(max-width:375px) and (orientation:portrait){
+  .studio .room-visit-tools{right:9px;gap:5px}
+  .studio .room-visit-tools :is(.room-task,.visit-inventory){min-height:44px;padding-inline:8px;font-size:12px;gap:4px}
+  .studio .visit-inventory>.icon{height:23px;width:23px;padding:4px}
+}
 .studio .room-visit-bar .room-picker{font-size:0;padding:0 4px}
 .studio .room-visit-bar .room-picker select{font-size:12px;max-width:38vw}
 
@@ -265,7 +271,7 @@ body.room-entered .room-visit-bar,body.room-entered .room-visit-tools{display:fl
 }
 @media(prefers-reduced-transparency:reduce){
   html.studio{--glass-fill:#1b3040;--hud-fill:#182c3b}
-  .studio .studio-dock,.studio .world-stage .room-picker,.studio .studio-view-actions .studio-round,.studio .room-leave,.studio .room-recenter{
+  .studio .studio-dock,.studio .world-stage .room-picker,.studio .studio-view-actions .studio-round,.studio .room-leave,.studio .room-task,.studio .room-current-tank{
     background:#1b3040;backdrop-filter:none;-webkit-backdrop-filter:none;
   }
 }

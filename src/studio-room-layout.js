@@ -23,6 +23,16 @@ const isTank=id=>Object.hasOwn(roomFootprints,id)&&!id.startsWith('stand_');
 export function tankOnStand(state,standId){
   return Object.values(state.tanks).find(t=>t.standId===standId)??null;
 }
+export function roomSuggestedSupport(state,id,preferred={x:.5,z:.5}){
+  let nearest=null,distance=Infinity;
+  for(const stand of Object.values(state.stands)){
+    if(!standSupportsTank(stand.id,id)||tankOnStand(state,stand.id))continue;
+    const {x,z}=stand.roomPosition;
+    const gap=((x-preferred.x)*ROOM_WIDTH)**2+((z-preferred.z)*ROOM_DEPTH)**2;
+    if(gap<distance){distance=gap;nearest=stand;}
+  }
+  return nearest?{...nearest.roomPosition,rotation:nearest.roomRotation??0,standId:nearest.id}:null;
+}
 function footprint(id,point){
   const {width,depth,offsetZ}=roomFootprints[id],a=point.rotation??0,c=Math.cos(a),s=Math.sin(a);
   return {x:(point.x-.5)*ROOM_WIDTH+s*offsetZ,z:(point.z-.5)*ROOM_DEPTH+c*offsetZ,

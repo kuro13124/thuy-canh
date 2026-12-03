@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameStore} from '../src/game.js';
 import {Box3,Vector3} from 'three';
-import {roomPlacementIssue,roomSuggestedPoint,roomFootprints,ROOM_WIDTH,ROOM_DEPTH} from '../src/studio-room-layout.js';
+import {roomPlacementIssue,roomSuggestedPoint,roomSuggestedSupport,roomFootprints,ROOM_WIDTH,ROOM_DEPTH} from '../src/studio-room-layout.js';
 import {studioStands,standDesigns,standSupportsTank,tankBase} from '../src/stand-specs.js';
 import {modelStand} from '../src/stand-models.js';
 import {tankFilmBit} from '../src/tank-film.js';
@@ -17,6 +17,19 @@ const place=(g,id,point)=>g.placeFromInventory(id,id,point);
 const move=(g,id,point)=>g.repositionItem(id,id,point);
 const collect=(g,id)=>g.recoverItem(id,id);
 const f=(x,z,rotation=0)=>({x,z,rotation});
+
+test('suggested aquarium support prefers the nearest empty stand that fits the tank',()=>{
+  const stand=(id,x,z,rotation)=>({id,roomPosition:{x,z},roomRotation:rotation});
+  const state={stands:{
+    stand_cube:stand('stand_cube',.48,.5,0),stand_alloy124:stand('stand_alloy124',.60,.5,Math.PI/2),
+    stand_walnut126:stand('stand_walnut126',.26,.7,.7)
+  },tanks:{}};
+  assert.deepEqual(roomSuggestedSupport(state,'tank_clear120'),{x:.6,z:.5,rotation:Math.PI/2,standId:'stand_alloy124'});
+  state.tanks.tank_long={id:'tank_long',standId:'stand_alloy124'};
+  assert.equal(roomSuggestedSupport(state,'tank_clear120').standId,'stand_walnut126');
+  state.tanks.tank={id:'tank',standId:'stand_walnut126'};
+  assert.equal(roomSuggestedSupport(state,'tank_clear120'),null);
+});
 
 test('black film belongs to each installed tank, with independent faces and backup persistence',async()=>{
   const memory=new Map(),g=store(memory);

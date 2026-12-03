@@ -18,6 +18,20 @@
 .studio .room-stock-content {display:flex;flex-direction:column;gap:9px;min-height:0;max-height:100%;margin:0;padding:0}
 .studio .room-stock-head,.studio .visit-shop .visit-shop-head {display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 50px 0 4px;margin:0}
 .studio .room-stock-head h2,.studio .visit-shop .visit-shop-head h2 {color:var(--stock-ink);margin:0;font-size:22px;line-height:1.12;letter-spacing:-.04em;font-weight:650}
+.studio .room-care-head {padding:4px 50px 12px 5px;}
+.studio .room-care-head h2 {margin:0;color:var(--stock-ink);font-size:22px;line-height:1.16;}
+.studio .room-care-head p {margin:4px 0 0;color:var(--stock-muted);font-size:13px;}
+.studio .room-care-actions {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow:auto;padding:2px;
+}
+.studio .room-care-actions button {
+  display:flex;align-items:center;gap:7px;padding:7px 9px;min-height:48px;text-align:left;
+  color:var(--stock-ink);background:var(--stock-control);border:1px solid var(--stock-line);
+  border-radius:17px;font:inherit;font-size:13px;font-weight:600;
+}
+.studio .room-care-actions button>.icon {flex:none;color:var(--stock-aqua);}
+.studio .room-care-actions button[aria-pressed="true"] {background:var(--stock-selected);color:var(--stock-selected-ink);}
+.studio .room-care-actions button[aria-pressed="true"]>.icon {color:inherit;}
 .studio .room-stock-shop,.studio .visit-shop .visit-shop-head .small-button {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:44px;padding:0 9px;
   color:var(--stock-control-ink);background:var(--stock-control);border:1px solid var(--stock-line);border-radius:999px;font:inherit;font-size:13px;font-weight:600;text-decoration:none;

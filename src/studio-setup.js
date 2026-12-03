@@ -3,10 +3,11 @@ import {icon} from './icons.js';
 import {studioItem,canPositionItem,maxStudioQuantity,placementIssue,repositionIssue} from './studio-inventory.js';
 import {hardscapeInstance,availableSandPortions,maxSandPortions,sandWeightLabel} from './studio-hardscape.js';
 import {sandPourDraft} from './sand-pour-draft.js';
-import {roomRecoveryIssue,roomSuggestedPoint,standSupportsTank,tankOnStand} from './studio-room-layout.js';
+import {roomRecoveryIssue,roomSuggestedPoint,roomSuggestedSupport,standSupportsTank,tankOnStand} from './studio-room-layout.js';
 import {mountStudioRoom} from './studio-world.js';
 import {bindRoomGestures} from './studio-world-gestures.js';
 import {zoomControl} from './studio-controls.js';
+import {roomPoint} from './studio-world-camera.js';
 
 const centre={x:.5,z:.5};
 const numbers=new Intl.NumberFormat('vi-VN');
@@ -91,20 +92,20 @@ function slideAxis(item,room){
 }
 const walkDirections={forward:[0,1],back:[0,-1],left:[-1,0],right:[1,0]};
 const walkKeys={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
-function viewportMarkup(item,header,stock,fields,commitButton,handPour){
-  const positioning=canPositionItem(item.id);
+function viewportMarkup(item,header,stock,fields,commitButton){
   return `<section class="placement-view" aria-label="Bố trí trong phòng 3D">
-    <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
+    <div class="placement-window"><div class="placement-canvas" id="placement-world" tabindex="0" role="group" aria-label="Phòng 3D. Vuốt để nhìn, chạm để đặt. Dùng WASD để đi, phím mũi tên để chỉnh vị trí, Q và E để xoay kệ hoặc hồ."></div>
       <div class="placement-status" aria-live="polite"><span>Đang mở phòng 3D…</span></div>
     </div>
     <div class="placement-scene-tools">${stock}<button type="button" class="placement-focus" data-room-focus title="Nhìn về vật đang đặt" aria-label="Nhìn về vật đang đặt">${icon('Focus',19)}</button>${zoomControl()}<button type="button" class="room-edit-stock panel-switch" data-room-panel aria-controls="placement-controls" aria-expanded="true" aria-label="Thu gọn bảng chỉnh" title="Thu gọn bảng chỉnh">${icon('SlidersHorizontal',17)}<span>Bảng chỉnh</span></button></div>
     <aside class="room-edit-controls" id="placement-controls" aria-label="Điều chỉnh vật đang đặt">
       <div class="edit-panel-scroll">${header}
-        <div class="placement-toolbar"><div class="placement-modes" role="group" aria-label="Thao tác trong phòng">
-          ${positioning?`<button type="button" data-room-mode="place" aria-pressed="true">${icon(handPour?'Hand':'MousePointer2',15)} ${handPour?'Rải cát':'Đặt vị trí'}</button>`:''}
-          <button type="button" data-room-mode="look" aria-pressed="${!positioning}">${icon('Orbit',16)} Nhìn quanh</button>
-        </div></div>
-        <div class="placement-guidance"><p class="placement-hint"></p>${isFurniture(item)?'<output class="placement-angle" aria-label="Hướng xoay">0°</output>':''}</div>
+        <p class="placement-hint"></p>
+        ${isFurniture(item)?`<div class="placement-rotation" role="group" aria-label="Xoay vật">
+          <button type="button" data-room-rotate="-1" aria-label="Xoay trái 15 độ">${icon('RotateCcw',17)}</button>
+          <output class="placement-angle" aria-label="Hướng xoay">0°</output>
+          <button type="button" data-room-rotate="1" aria-label="Xoay phải 15 độ">${icon('RotateCcw',17)}</button>
+        </div>`:''}
         ${fields?'<div class="setup-fields">'+fields+'</div>':''}
       </div>
       <div class="setup-footer"><p class="form-error" role="status" aria-live="polite"></p><div class="room-edit-actions">${commitButton}</div></div>
@@ -169,7 +170,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   function editorControls(){
     return {
       form:find('[data-setup-form]'),view:find('.placement-view'),
-      modes:[...dialog.querySelectorAll('[data-room-mode]')],hint:find('.placement-hint'),angle:find('.placement-angle'),
+      rotation:[...dialog.querySelectorAll('[data-room-rotate]')],hint:find('.placement-hint'),angle:find('.placement-angle'),
       support:find('#setup-support'),risk:find('.setup-risk'),error:find('.form-error'),submit:find('[data-act="studio-commit"]'),
       quantity:find('#setup-qty'),sex:find('#setup-sex'),release:find('#setup-release'),filter:find('#setup-filter'),
       patch:find('#setup-patch'),sandLeft:find('[data-bag-level]'),
@@ -234,22 +235,23 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     session.miss=false;
   }
   function hintText(opts,portionsLeft){
-    const {item,mode,miss}=session;
-    if(mode==='look')return 'Vuốt để nhìn quanh. Chạm sàn để đi tới.';
+    const {item,miss}=session;
+    if(!canPositionItem(item.id))return 'Vuốt để nhìn quanh và kiểm tra vị trí lắp.';
     if(opts.coverage==='pour'){
       if(!portionsLeft)
         return 'Bịch đã hết cát. Lưu phần vừa rải hoặc hoàn tác nét cuối.';
       if(miss)return gripOffset?'Kéo miệng bịch trở vào phía trên đáy hồ.':'Nhấn giữ trực tiếp vào bịch cát để nhấc lên.';
-      return 'Nhấn giữ bịch 3D rồi kéo để rải. Giữ yên để vun thành ụ và nhấc tay để dừng.';
+      return 'Giữ bịch để rải cát. Vuốt ngoài bịch để nhìn quanh.';
     }
     if(miss)return isFurniture(item)?'Chạm vào phần sàn hoặc mặt kệ đang nhìn thấy.':'Chạm vào vị trí bên trong hồ đang chọn.';
-    if(item.kind==='tank'&&session.position.standId)return 'Hồ đang nằm giữa mặt kệ. Chạm xuống sàn để dời hồ.';
-    if(isFurniture(item))return (item.kind==='tank'?'Chạm sàn hoặc kệ để đặt hồ.':'Kéo trên sàn để đặt kệ.')+' Xoay bằng hai ngón.';
+    if(item.kind==='tank'&&session.position.standId)return 'Hồ nằm giữa mặt kệ. Chạm sàn để đổi chỗ hoặc vuốt ngoài hồ để nhìn quanh.';
+    if(isFurniture(item))return item.kind==='tank'?'Chạm sàn hoặc kệ để đặt hồ. Kéo hồ để chỉnh, vuốt ngoài hồ để nhìn.':
+      'Chạm sàn để đặt kệ. Kéo kệ để chỉnh, vuốt ngoài kệ để nhìn.';
     const axis=slideAxis(item,room());
     if(axis==='rear')return 'Chạm hoặc kéo dọc thành sau của hồ để chọn vị trí gắn.';
     if(axis==='side')return 'Trượt dọc thành bên, cạnh máng lọc.';
     if(axis==='span')return 'Trượt đèn về phía trước hoặc sau hồ.';
-    return 'Chạm hoặc kéo trong hồ để đặt '+(item.kind==='plant'?'cây':item.kind==='rock'?'đá':'mảng cát')+'.';
+    return 'Chạm trong hồ để đặt '+(item.kind==='plant'?'cây':item.kind==='rock'?'đá':'mảng cát')+'. Kéo dấu vị trí để chỉnh.';
   }
   function updateSupport(state,item,standId){
     const select=session.ui.support,current=standId||'';
@@ -273,17 +275,10 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     if(frame===null)frame=requestAnimationFrame(()=>{frame=null;refreshValidation();});
   }
   let pourTimer=null,gripOffset=null;
-  function pouringMode(){return session?.opts?.coverage==='pour'&&session.mode==='place';}
+  function pouringMode(){return session?.opts?.coverage==='pour';}
   function pourAt(cx,cy,begin=false){
     if(!session?.ready||session.committing||!pouringMode())return;
-    if(begin){
-      stopPour();
-      gripOffset=world.grabSandBag?.(cx,cy);
-    }
-    if(!gripOffset){
-      if(begin){session.miss=true;queueRefresh();}
-      return;
-    }
+    if(!gripOffset)return;
     const hit=world.pickPlacement(cx+gripOffset.dx,cy+gripOffset.dy);
     session.miss=!hit;
     if(hit)pointAt(hit);
@@ -323,22 +318,20 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     }
     const {issue}=session.validation;
     const handPour=opts.coverage==='pour',emptyPour=handPour&&!opts.points.length;
+    const valid=!issue&&(!session.miss||handPour);
     const flowing=handPour&&session.bag.flowing;
     const portionsLeft=handPour?Math.max(0,availableSandPortions(state,item.id)-opts.points.length):undefined;
     if(ui.view){
       const previous=session.preview,supportId=position.standId||null,rotation=position.rotation||0;
       if(world&&(!previous||previous.position.x!==position.x||previous.position.z!==position.z||
         previous.supportId!==supportId||previous.rotation!==rotation||previous.coverage!==opts.coverage||
-        previous.points!==opts.points||previous.portionsLeft!==portionsLeft||previous.pouring!==flowing||previous.valid!==!issue)){
-        session.preview={position:{x:position.x,z:position.z},supportId,rotation,coverage:opts.coverage,valid:!issue,points:opts.points,pouring:flowing,portionsLeft};
+        previous.points!==opts.points||previous.portionsLeft!==portionsLeft||previous.pouring!==flowing||previous.valid!==valid)){
+        session.preview={position:{x:position.x,z:position.z},supportId,rotation,coverage:opts.coverage,valid,points:opts.points,pouring:flowing,portionsLeft};
         world.setPreview(session.preview);
       }
-      if(ui.view.dataset.mode!==session.mode){
-        for(const button of ui.modes)button.setAttribute('aria-pressed',String(button.dataset.roomMode===session.mode));
-        ui.view.dataset.mode=session.mode;
-      }
       setText(ui.hint,hintText(opts,portionsLeft));
-      if(ui.angle)setText(ui.angle,'Góc '+(Math.round(rotateTo(rotation)*180/Math.PI)%360)+'°');
+      if(ui.angle)setText(ui.angle,supportId?'Theo hướng kệ':'Góc '+(Math.round(rotateTo(rotation)*180/Math.PI)%360)+'°');
+      for(const button of ui.rotation)button.disabled=!!supportId||!session.ready;
       updateSupport(state,item,supportId);
     }
     if(ui.sandLeft){
@@ -351,7 +344,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const riskHTML=opts.quarantine?'':session.riskHTML;
     if(ui.risk&&riskHTML!==session.renderedRisk){ui.risk.innerHTML=riskHTML;session.renderedRisk=riskHTML;}
     setText(ui.error,emptyPour&&state.inventory?.[item.id]>0&&state.tanks[target]?'':issue);
-    const disabled=!!issue||emptyPour||!!ui.view&&!session.ready;
+    const disabled=!valid||emptyPour||!!ui.view&&!session.ready;
     if(ui.submit.disabled!==disabled)ui.submit.disabled=disabled;
     return issue;
   }
@@ -389,40 +382,53 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
         });
         panelSize.observe(panel);
       }
-      let firstPoint=null,dragged=false;
+      let firstPoint=null,dragGrip=null;
       function undoDrag(){
         pendingPoint=null;
-        if(pouringMode()){stopPour(true);queueRefresh();return;}
-        if(dragged&&firstPoint){session.position=firstPoint;session.miss=false;queueRefresh();}
-        dragged=false;
+        stopPour(true);
+        if(firstPoint){session.position=firstPoint;session.miss=false;queueRefresh();}
+        dragGrip=null;
+      }
+      function dragPoint(x,y){
+        if(dragGrip)pendingPoint={x:x+dragGrip.dx,y:y+dragGrip.dy};
       }
       unbindGestures=bindRoomGestures(container,{
-        mode:()=>session?.mode||'look',
-        interrupt:()=>world?.walk(0,0),
-        beginPlacement:(cx,cy)=>{firstPoint=session.position;dragged=false;if(pouringMode())pourAt(cx,cy,true);},
-        startMulti:undoDrag,cancelPlacement:undoDrag,
-        look:(dx,dy)=>world?.look(dx,dy),
-        panWalk:(dx,dy)=>world?.panWalk(dx,dy),
-        zoomBy:factor=>world?.zoomBy?.(factor),
-        tap:(cx,cy,mode)=>{
-          if(!session?.ready||session.committing)return;
-          if(mode==='look')world.walkToScreen(cx,cy);
-          else if(pouringMode()){stopPour();refreshValidation();}
-          else {pendingPoint={x:cx,y:cy};refreshValidation();}
+        grabPlacement:(cx,cy)=>{
+          if(!session?.ready||session.committing||!canPositionItem(item.id))return false;
+          firstPoint=session.position;dragGrip=null;
+          if(pouringMode()){
+            stopPour();
+            gripOffset=world.grabSandBag(cx,cy);
+            if(gripOffset)pourAt(cx,cy,true);
+            return gripOffset;
+          }
+          dragGrip=world.grabPreview(cx,cy);return dragGrip;
         },
-        dragPlacement:(x,y)=>{if(session?.ready&&!session.committing){if(pouringMode()){pourAt(x,y);return;}dragged=true;pendingPoint={x,y};queueRefresh();}},
+        cancelPlacement:undoDrag,
+        look:(dx,dy)=>world?.look(dx,dy),
+        zoomBy:factor=>world?.zoomBy?.(factor),
+        tap:(cx,cy,grabbed)=>{
+          if(!session?.ready||session.committing||!canPositionItem(item.id))return;
+          if(pouringMode())stopPour();
+          else if(!grabbed)pendingPoint={x:cx,y:cy};
+          refreshValidation();
+        },
+        dragPlacement:(x,y)=>{
+          if(!session?.ready||session.committing)return;
+          if(pouringMode())pourAt(x,y);
+          else {dragPoint(x,y);queueRefresh();}
+        },
         endPlacement:(x,y,changed)=>{
           if(!session?.ready||session.committing)return;
           if(pouringMode()){if(changed)pourAt(x,y);stopPour();refreshValidation();return;}
-          if(changed)pendingPoint={x,y};
+          if(changed)dragPoint(x,y);
           if(pendingPoint)refreshValidation();
-        },
-        twist:angle=>{if(session?.ready&&!session.committing)rotatePreview(angle);}
+        }
       });
     }catch{onError();}
     refreshValidation();
   }
-  function open(id,moving=false,key=id){
+  function open(id,moving=false,key=id,source='room'){
     dispose();
     const state=getState(),item=studioItem(id);
     if(!item){showToast('Không tìm thấy vật phẩm trong phòng.',true);return;}
@@ -431,9 +437,11 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const part=moving&&tank&&!furnishing?hardscapeInstance(tank,key):null;
     let position;
     if(furnishing){
+      const eye=getRoomPose?.();
       position=moving&&existing?{...existing.roomPosition,rotation:existing.roomRotation||0}:
-        {...(roomSuggestedPoint(state,id)||centre),rotation:0};
-      if(item.kind==='tank')position.standId=moving&&tank?tank.standId:null;
+        (item.kind==='tank'&&roomSuggestedSupport(state,id,eye?roomPoint(eye):centre))||
+          {...(roomSuggestedPoint(state,id)||centre),rotation:0};
+      if(item.kind==='tank'&&moving&&tank)position.standId=tank.standId;
     }else{
       const p=moving?(part||tank?.positions?.[key]):null;
       position={x:p?.x??.5,z:p?.z??.5};
@@ -441,7 +449,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const risks=item.kind==='fish'&&target?game.stockingRisks(id,target):[];
     const showWorld=spatial(item)&&(furnishing||!!tank);
     const entered=document.body.classList.contains('room-entered'),immersiveEdit=entered&&showWorld;
-    session={item,target,key,moving,position,risks,entered,riskHTML:riskBox(risks),mode:canPositionItem(id)?'place':'look',ready:false,miss:false};
+    session={item,target,key,moving,position,risks,source,riskHTML:riskBox(risks),ready:false,miss:false};
     if(item.kind==='substrate'&&!moving){
       session.bag=sandPourDraft(()=>availableSandPortions(getState(),id));
       session.pourId=globalThis.crypto?.randomUUID?.()??('sand-'+Date.now()+'-'+Math.random().toString(36).slice(2));
@@ -454,9 +462,10 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const stock=entered?'<button type="button" class="room-edit-stock" data-act="studio-edit-stock" title="Bỏ thay đổi chưa lưu và mở kho đồ">'+icon('ShoppingBag',17)+' Kho đồ</button>':'';
     const commitButton='<button type="button" class="primary full" data-act="studio-commit">'+icon('Check',17)+' '+actionLabel(item,moving)+'</button>';
     const footer='<div class="setup-footer">'+(fields?'<div class="setup-fields">'+fields+'</div>':'')+'<p class="form-error" role="status" aria-live="polite"></p>'+commitButton+stock+'</div>';
-    const presentation=showWorld?viewportMarkup(item,header,stock,fields,commitButton,!!session.bag):header+footer;
+    const presentation=showWorld?viewportMarkup(item,header,stock,fields,commitButton):header+footer;
     const classes=showWorld?'setup-dialog spatial-dialog setup-workspace'+(immersiveEdit?' room-placement-dialog':''):'setup-dialog';
     modal('studio-setup','<div data-setup-form>'+presentation+'</div>',classes);
+    dialog.dataset.setupSource=source;
     session.ui=editorControls();
     session.opts=readOptions();
     if(showWorld){
@@ -477,7 +486,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
   }
   function stop(){keys.clear();world?.setWalking(0,0);}
   function rotatePreview(angle){
-    if(!isFurniture(session.item)||session.position.standId||!Number.isFinite(angle)||session.mode!=='place')return;
+    if(!session.ready||!isFurniture(session.item)||session.position.standId||!Number.isFinite(angle))return;
     session.position={...session.position,rotation:rotateTo((session.position.rotation||0)+angle)};
     queueRefresh();
   }
@@ -499,7 +508,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     if(button.hasAttribute('data-room-retry')){startWorld();return;}
     if(!world)return;
     if(button.hasAttribute('data-room-focus'))world.focusPreview();
-    if(button.dataset.roomMode){stopPour();pendingPoint=null;world.walk(0,0);session.mode=button.dataset.roomMode;session.miss=false;refreshValidation();}
+    if(button.dataset.roomRotate)rotatePreview(Number(button.dataset.roomRotate)*Math.PI/12);
   });
   dialog.addEventListener('keydown',event=>{
     if(!isOpen()||!world||!session.ready||session.committing||!event.target.closest('.placement-canvas'))return;
@@ -519,7 +528,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
     const delta=directions[event.key];
     if(!delta)return;
     event.preventDefault();event.stopPropagation();
-    if(session.mode==='look')world.look(delta[0]*22,delta[1]*22);
+    if(!canPositionItem(session.item.id))world.look(delta[0]*22,delta[1]*22);
     else{
       const step=event.shiftKey?.075:.015,p=session.position;
       if(!p.standId){pendingPoint=null;pointAt({x:p.x+delta[0]*step,z:p.z+delta[1]*step});queueRefresh();}
@@ -562,7 +571,7 @@ export function createSetupController({game,getState,modal,dialog,showToast,risk
       if(session===active){active.committing=false;refreshValidation();}
       throw error;
     }
-    if(session===active){dispose();onDone();}
+    if(session===active){dispose();onDone(active.source);}
     showToast(moving?'Đã lưu vị trí của '+item.name+'.':item.action==='buyFood'?'Đã thêm thức ăn vào hũ.':item.kind==='fish'?'Đã đưa '+(opts.quantity||1)+' cá vào '+(opts.quarantine?'bể cách ly.':'hồ.'):'Đã bố trí '+item.name+'.');
   }
   async function recover(key){

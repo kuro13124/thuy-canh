@@ -61,7 +61,7 @@ function chooseRoomZoom(value){
   showRoomZoom(roomLens);
 }
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
-let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false;
+let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false,roomShopReturn='stock';
 let standFitTank='',roomStandFitTank='';
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
 const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog.filter(item=>!item.studioOnly);
@@ -508,10 +508,8 @@ function mountOwnedTank(){
 function syncVisitTarget(){
   clearRoomItem();
   const slot=$('#visit-tank');if(!slot)return;
-  slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"');
-  $('.room-visit-water [data-act="studio-water-add"]').hidden=!state.hasTank;
-  $('.room-visit-tools [data-act="studio-tank-film"]').hidden=!state.hasTank;
-  syncVisitLight();
+  slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"')||
+    `<span class="room-current-tank">${items[state.activeTankId]?.name??'Phòng trống'}</span>`;
 }
 function syncVisitLight(){
   const button=$('[data-act="studio-light-now"]');if(!button)return;
@@ -521,8 +519,17 @@ function syncVisitLight(){
   button.dataset.tank=state.activeTankId;
   button.dataset.fixture=light.active;
   button.setAttribute('aria-pressed',String(light.lit));
-  button.title=light.lit?'Tắt đèn hồ':'Bật đèn hồ ngay';
-  button.setAttribute('aria-label',button.title);
+  $('span',button).textContent=light.lit?'Tắt đèn hồ':'Bật đèn hồ';
+}
+function openRoomCare(){
+  shoppingInRoom=false;
+  const label=items[state.activeTankId]?.name??'Phòng nuôi cá';
+  const task=(act,ico,name)=>`<button type="button" data-act="${act}">${icon(ico,20)}<span>${name}</span></button>`;
+  const care=state.hasTank?task('studio-feed','Utensils','Cho ăn')+task('studio-water-add','Droplet','Châm nước')+
+    (state.ecology?.lighting?.active?task('studio-light-now','Sun','Bật đèn hồ'):'')+task('studio-tank-film','Layers','Đề-can đen'):'';
+  modal('room-care',`<header class="room-care-head"><h2 id="dialog-title">Chăm hồ</h2><p>${label}</p></header>
+    <div class="room-care-actions">${care}${task('studio-weather','Clock','Thời tiết và mùa')}</div>`,'immersive-stock-drawer room-care-drawer');
+  syncVisitLight();
 }
 function openRoomStock(){
   shoppingInRoom=false;
@@ -538,7 +545,8 @@ function openRoomShop(){
   const groups=[['furniture','Kệ & hồ'],['stand','Kệ'],['hardscape','Đá & cát'],['plant','Cây'],['filter','Lọc'],['media','Matrix'],['lamp','Đèn'],['supply','Vật tư'],['fish','Cá'],['food','Thức ăn']];
   const matches=item=>roomShopFilter==='furniture'?['tank','stand'].includes(item.kind):roomShopFilter==='hardscape'?['rock','substrate'].includes(item.kind):roomShopFilter==='food'?item.action==='buyFood':item.kind===roomShopFilter&&item.action!=='buyFood';
   const stock=merchandise.filter(item=>matches(item)&&(roomShopFilter!=='stand'||!roomStandFitTank||standSupportsTank(item.id,roomStandFitTank)));
-  modal('room-shop',`<div class="visit-shop-head"><button class="small-button" data-act="studio-back-stock" aria-label="Về kho đồ">${icon('ArrowLeft',16)} Kho đồ</button><h2 id="dialog-title">Cửa hàng</h2></div>
+  const back=roomShopReturn==='feed'?'Cho ăn':'Kho đồ';
+  modal('room-shop',`<div class="visit-shop-head"><button class="small-button" data-act="studio-back-stock" aria-label="Về ${back.toLocaleLowerCase('vi')}">${icon('ArrowLeft',16)} ${back}</button><h2 id="dialog-title">Cửa hàng</h2></div>
     ${pills(groups,roomShopFilter,'studio-shop-tab')}${roomShopFilter==='stand'?standFitPicker('room-stand-fit',roomStandFitTank):''}
     <div class="visit-shop-grid">${stock.map(roomShopRow).join('')}</div>`,'immersive-stock-drawer visit-shop');
 }
@@ -578,12 +586,12 @@ const setup=createSetupController({game,getState:()=>state,modal,dialog,showToas
   getZoomOptions:roomZoomOptions,
   getRoomWorld:()=>studio?ensureStudioRoom():null,
   getRoomPose:()=>aquarium?.getPose?.()??lastRoomPose,
-  setRoomPose:pose=>{if(pose){lastRoomPose=pose;aquarium?.setPose?.(pose);}},onDone:()=>{
-  if(immersive&&Object.values(state.inventory||{}).some(n=>n>0)){
-    openRoomStock();return;
-  }
-  if(dialog.open)dialog.close();
-}});
+  setRoomPose:pose=>{if(pose){lastRoomPose=pose;aquarium?.setPose?.(pose);}},onDone:returnFromSetup});
+function returnFromSetup(source=modalKind==='room-stock'?'stock':'room'){
+  if(immersive&&source==='stock')openRoomStock();
+  else if(immersive&&source==='feed')showStudioFeed();
+  else if(dialog.open)dialog.close();
+}
 function shopCategory(category,fitTank=''){
   if(dialog.open)dialog.close();
   storeFilter=category;shopQuery='';standFitTank=fitTank;
@@ -747,8 +755,10 @@ function refresh(s) {
     aquarium?.setState(s);
     if(immersive){
       homeDetailsPending=true;
-      if(s.activeTankId!==prev.activeTankId||Object.keys(s.tanks).length!==Object.keys(prev.tanks).length)syncVisitTarget();
-      else syncVisitLight();
+      if(s.activeTankId!==prev.activeTankId||Object.keys(s.tanks).length!==Object.keys(prev.tanks).length){
+        syncVisitTarget();
+        if(modalKind==='room-care')openRoomCare();
+      }else syncVisitLight();
     }else refreshHomeDetails();
   }else if(route==='ho-ca'){
     if(!state.hasTank||state.activeTankId!==prev.activeTankId||Boolean(s.fish.length)!==Boolean(prev.fish.length)){
@@ -1089,6 +1099,7 @@ if(studio){
 }
 const webRoom=roomPresentation(document,window.screen,window.matchMedia.bind(window),roomHasTouch);
 let presentingRoom=false;
+const roomCarePanels=new Set(['studio-feed','studio-water','studio-weather','studio-tank-film']);
 function syncRoomPresentation(){
   if(!studio)return;
   const native=window.AquaSaveAndroid;
@@ -1128,9 +1139,14 @@ function backInRoom(){
   if(!studio||!immersive)return false;
   if(!dialog.open&&$('.room-picked:not([hidden])')){clearRoomItem();return true;}
   if(!dialog.open){setVisit(false);return true;}
-  if(modalKind==='room-shop'){openRoomStock();return true;}
+  if(modalKind==='room-shop'){
+    if(roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
+    else openRoomStock();
+    return true;
+  }
   if(shoppingInRoom&&['buy','inspect'].includes(modalKind)){openRoomShop();return true;}
-  if(modalKind==='studio-setup')setup.dispose();
+  if(roomCarePanels.has(modalKind)){openRoomCare();return true;}
+  if(modalKind==='studio-setup'){setup.dispose();returnFromSetup(dialog.dataset.setupSource);return true;}
   shoppingInRoom=false;dialog.close();return true;
 }
 if(studio){
@@ -1247,6 +1263,7 @@ document.addEventListener('click',async e=>{
     if(act==='studio-menu')modal('menu',studioControls(soundOn,volume,img('goldfish')));
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
+    if(act==='studio-room-care'){openRoomCare();return;}
     if(act==='studio-water-add'){showWaterPour();return;}
     if(act==='studio-weather'){showRoomWeather();return;}
     if(act==='studio-tank-film'){showTankFilm();return;}
@@ -1274,10 +1291,10 @@ document.addEventListener('click',async e=>{
       }
       return;
     }
-    if(act==='studio-room-shop'){roomShopFilter=state.hasTank?'hardscape':'furniture';openRoomShop();return;}
+    if(act==='studio-room-shop'){roomShopReturn='stock';roomShopFilter=state.hasTank?'hardscape':'furniture';openRoomShop();return;}
     if(act==='studio-shop-tab'){roomShopFilter=id;openRoomShop();return;}
     if(act==='studio-edit-stock'){setup.dispose();openRoomStock();return;}
-    if(act==='studio-back-stock'){openRoomStock();return;}
+    if(act==='studio-back-stock'){backInRoom();return;}
     if(act==='studio-room-stock-tab'){inventoryTab=id;roomStockFilter='all';openRoomStock();return;}
     if(act==='studio-room-stock-filter'){roomStockFilter=id;openRoomStock();return;}
     if(act==='studio-room-stock'){if(!immersive)setVisit(true);roomStockFilter='all';inventoryTab=Object.values(state.inventory||{}).some(Boolean)?'stored':Object.keys(state.stands||{}).length||state.hasTank?'placed':'stored';openRoomStock();}
@@ -1291,8 +1308,15 @@ document.addEventListener('click',async e=>{
     }
     if(act==='studio-furniture-shop')shopCategory('furniture');
     if(act==='studio-fish-shop')shopCategory('fish');
-    if(act==='studio-food-shop')shopCategory('food');
-    if(act==='studio-setup'||act==='studio-move')setup.open(id,act==='studio-move',button.dataset.key||id);
+    if(act==='studio-food-shop'){
+      if(immersive){roomShopReturn='feed';roomShopFilter='food';openRoomShop();}
+      else shopCategory('food');
+      return;
+    }
+    if(act==='studio-setup'||act==='studio-move'){
+      const source=modalKind==='room-stock'?'stock':modalKind==='studio-feed'?'feed':'room';
+      setup.open(id,act==='studio-move',button.dataset.key||id,source);
+    }
     if(act==='studio-commit')await perform(()=>setup.commit());
     if(act==='studio-recover')await perform(()=>setup.recover(button.dataset.key||id));
     if(act==='studio-feed')showStudioFeed();
@@ -1324,7 +1348,10 @@ document.addEventListener('click',async e=>{
   if(act==='expand')toggleExpand();
   if(act==='zoom-in')aquarium?.zoom(1);
   if(act==='zoom-out')aquarium?.zoom(-1);
-  if(act==='reset')aquarium?.resetView();
+  if(act==='reset'){
+    aquarium?.resetView();
+    const lens=button.closest('.room-lens');if(lens)lens.open=false;
+  }
   if(act==='sound')await perform(async()=>{await changeSound(!soundOn);if(!studio||modalKind!=='menu')showToast(soundOn?'Đã bật âm thanh hồ cá.':'Đã tắt âm thanh hồ cá.');});
   if(act==='habitat')await perform(()=>handleHabitat(button));
   if(act==='open-supplies'){
@@ -1357,7 +1384,9 @@ document.addEventListener('click',async e=>{
     if(studio){
       const count=Number($('#studio-buy-count')?.value??1);
       await game.buyStock(id,count);
-      if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}else dialog.close();
+      if(immersive&&shoppingInRoom&&roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
+      else if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}
+      else dialog.close();
       const item=items[id];
       showToast(`Đã thêm ${num(count)}${item.kind==='substrate'?' bịch ':' × '}${item.name.toLowerCase()} vào kho.`);return;
     }

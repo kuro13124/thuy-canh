@@ -62,7 +62,7 @@ export function mountStudioRoom(container,options){
   catch(e){
     fault(e);
     const noop=()=>{};
-    return {setState:noop,setPreview:noop,pickPlacement:()=>null,grabSandBag:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,walk:noop,setWalking:noop,look:noop,panWalk:noop,walkToScreen:()=>false,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
+    return {setState:noop,setPreview:noop,pickPlacement:()=>null,grabPreview:()=>null,grabSandBag:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,setWalking:noop,look:noop,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
   }
   const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH,outside3D:true});
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
@@ -222,9 +222,28 @@ export function mountStudioRoom(container,options){
     const piece=fixtures.get(editing.tankId),entry=objects.get(editing.tankId);
     const floor=interiorAnchor(entry,preview.position);if(!piece||!floor)return null;
     floor.y-=.0025; // Project the bed itself, below the placement outline.
-    const screen=floor.applyMatrix4(poseMatrix(piece)).project(stage.camera);
+    return screenGrip(floor.applyMatrix4(poseMatrix(piece)),cx,cy);
+  }
+  function screenGrip(anchor,cx,cy){
+    const screen=anchor.project(stage.camera);
     const r=stage.canvas.getBoundingClientRect();
     return {dx:r.left+(screen.x+1)*.5*r.width-cx,dy:r.top+(1-screen.y)*.5*r.height-cy};
+  }
+  function grabPreview(cx,cy){
+    if(!editing||failed||!marker.group.visible||!setRay(cx,cy))return null;
+    const ray=raycaster.ray.clone();
+    if(furnitureEdit){
+      const piece=fixtures.get(editItem.id);
+      if(!piece)return null;
+      ray.applyMatrix4(poseMatrix(piece).invert());
+      if(!ray.intersectsBox(localBounds(piece.id)))return null;
+      return screenGrip(worldPoint(piece.position,piece.height),cx,cy);
+    }
+    marker.group.updateWorldMatrix(true,false);
+    ray.applyMatrix4(marker.group.matrixWorld.clone().invert());
+    const hit=ray.intersectPlane(localPlane,vec());
+    if(!hit||Math.hypot(hit.x,hit.z)>1.35)return null;
+    return screenGrip(marker.group.position.clone(),cx,cy);
   }
   function pickPlacement(cx,cy){
     if(!editing||failed||!setRay(cx,cy))return null;
@@ -298,19 +317,8 @@ export function mountStudioRoom(container,options){
     else if(studioItem(picked.pick)?.kind==='fish')options.onFishClick?.(picked.pick,picked.index,state.tanks[id]?.ecology?.breeding?.sexes?.[picked.index]);
     else options.onItemClick?.(picked.pick,picked.instanceKey);
   }
-  function walkToScreen(cx,cy){
-    if(!setRay(cx,cy))return false;
-    const p=raycaster.ray.intersectPlane(localPlane,vec());
-    if(!p||Math.abs(p.x)>ROOM_WIDTH/2||Math.abs(p.z)>ROOM_DEPTH/2)return false;
-    navigation.walkTo(p);return true;
-  }
-  function panWalk(dx,dy){
-    // Centroid movement of both fingers is distinct from pinch or twist.
-    const metres=1.65/Math.max(200,Math.min(stage.canvas.clientHeight,stage.canvas.clientWidth));
-    navigation.walk(dx*metres,-dy*metres);
-  }
-  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,panWalk,zoomBy:navigation.zoomBy,interrupt:navigation.stopDestination,
-    tap(cx,cy){if(!selectAt(cx,cy)){options.onClearItem?.();walkToScreen(cx,cy);}}});}
+  function homeGestures(){return bindRoomGestures(stage.canvas,{look:navigation.look,zoomBy:navigation.zoomBy,
+    tap(cx,cy){if(!selectAt(cx,cy))options.onClearItem?.();}});}
   let unbind=editing?null:homeGestures();
   stage.animate(dt=>{
     if(paused||failed)return;
@@ -368,8 +376,8 @@ export function mountStudioRoom(container,options){
         }
       }
       sync();
-    },pickPlacement,grabSandBag,focusPreview,
-    panWalk,walkToScreen,getPose:navigation.getPose,setPose:restorePose,look:navigation.look,walk:navigation.walk,setWalking:navigation.setWalking,
+    },pickPlacement,grabPreview,grabSandBag,focusPreview,
+    getPose:navigation.getPose,setPose:restorePose,look:navigation.look,setWalking:navigation.setWalking,
     getZoom:navigation.getZoom,setZoom:navigation.setZoom,zoomBy:navigation.zoomBy,zoom:navigation.zoom,
     resetView(){if(editing)focusPreview();else navigation.reset();}};
   function suspend(value){paused=!!value;joystick.reset();navigation.stop();stage.setPaused(paused);}

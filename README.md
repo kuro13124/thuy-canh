@@ -2,21 +2,25 @@
 
 Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
-**Đề-can đen.** Chọn hồ rồi bấm biểu tượng lớp kính trong phòng 3D hoặc mở **Chăm sóc → Thiết lập hồ → Kính hồ**. Bật hoặc tắt riêng từng mặt trước, sau, trái, phải và đáy. Game lưu lựa chọn theo từng hồ. Nước có sắc nhẹ theo độ sâu, với độ đục tăng dần khi cặn và thức ăn thừa tích tụ. [Xem hồ kính cong đã dán mặt sau và mặt trái](./art/thuy-canh/de-can-2.2.jpg).
+**Điều khiển phòng 3D.** Dùng cần bên trái để đi, vuốt khoảng trống để nhìn quanh và chụm hoặc tách hai ngón để zoom. **Kho đồ** mở các vật phẩm để bố trí. **Chăm hồ** gom thao tác cho ăn, châm nước, chỉnh đèn, đề-can và thời tiết. Chọn **Về cửa phòng** trong nút zoom để đặt lại góc nhìn.
+
+**Đặt và xoay vật.** Chọn vật trong kho, chạm vị trí trên sàn hoặc trong hồ, hoặc kéo trực tiếp mô hình xem trước. Dùng hai nút xoay để chỉnh góc kệ và hồ trên sàn, rồi xác nhận đặt. Khi có kệ phù hợp còn trống, bản xem trước của hồ sẽ nằm trên kệ gần nhất. Chạm sàn để chọn vị trí khác.
+
+**Đề-can đen.** Chọn hồ rồi mở **Chăm hồ → Đề-can đen** trong phòng 3D hoặc **Chăm sóc → Thiết lập hồ → Kính hồ**. Bật hoặc tắt riêng từng mặt trước, sau, trái, phải và đáy. Game lưu lựa chọn theo từng hồ. Nước có sắc nhẹ theo độ sâu, với độ đục tăng dần khi cặn và thức ăn thừa tích tụ. [Xem hồ kính cong đã dán mặt sau và mặt trái](./art/thuy-canh/de-can-2.2.jpg).
 
 **Kệ hồ 3D.** Mở **Cửa hàng → Kệ → Kệ vừa hồ** để lọc 13 mẫu theo hồ muốn đặt. Mỗi hồ có ít nhất hai mẫu phù hợp. Chọn ảnh để xoay mô hình, xem kích thước và danh sách hồ vừa kệ. Sau khi mua, lấy kệ trong kho và tự đặt trên sàn trước khi đưa hồ lên. [Xem 10 mẫu mới](./art/thuy-canh/ke-ho-2.0.jpg).
 
-**Cảnh 3D qua cửa sổ.** Mở nút đồng hồ trong phòng rồi chọn **Vườn nhiệt đới**, **Đồng quê**, **Phố** hoặc **Rừng núi**. Đi ngang gần cửa sổ để nhìn các vật ở gần và xa từ góc khác. Cảnh được lưu trên thiết bị và xem được khi tắt mạng. [Xem ảnh bốn cảnh trong game](./art/thuy-canh/canh-cua-so-1.9.jpg).
+**Cảnh 3D qua cửa sổ.** Mở **Chăm hồ → Thời tiết và mùa** rồi chọn **Vườn nhiệt đới**, **Đồng quê**, **Phố** hoặc **Rừng núi**. Đi ngang gần cửa sổ để nhìn các vật ở gần và xa từ góc khác. Cảnh được lưu trên thiết bị và xem được khi tắt mạng. [Xem ảnh bốn cảnh trong game](./art/thuy-canh/canh-cua-so-1.9.jpg).
 
-**Vị trí và thời tiết.** Lần đầu mở phòng, cấp quyền vị trí và kết nối mạng để nhận bản tin đầu tiên. Cửa sổ đổi theo giờ địa phương, mây, mưa và mùa. Nhiệt độ ngoài trời làm nước trong hồ ấm hoặc lạnh dần. Độ ẩm không khí ảnh hưởng đến tốc độ bay hơi. Mở nút đồng hồ trong phòng 3D để xem hoặc cập nhật vị trí và thời tiết. Khi mất mạng, bản tin gần nhất vẫn dùng được đến 6 giờ kể từ lúc tải. Game gửi tọa độ làm tròn tới 0,1° và lưu khu vực trên thiết bị. [Nguồn dữ liệu thời tiết từ Open-Meteo](https://open-meteo.com/en/docs)
+**Vị trí và thời tiết.** Lần đầu mở phòng, cấp quyền vị trí và kết nối mạng để nhận bản tin đầu tiên. Cửa sổ đổi theo giờ địa phương, mây, mưa và mùa. Nhiệt độ ngoài trời làm nước trong hồ ấm hoặc lạnh dần. Độ ẩm không khí ảnh hưởng đến tốc độ bay hơi. Chọn **Chăm hồ → Thời tiết và mùa** để xem hoặc cập nhật vị trí và thời tiết. Khi mất mạng, bản tin gần nhất vẫn dùng được đến 6 giờ kể từ lúc tải. Game gửi tọa độ làm tròn tới 0,1° và lưu khu vực trên thiết bị. [Nguồn dữ liệu thời tiết từ Open-Meteo](https://open-meteo.com/en/docs)
 
-**Châm nước theo lít.** Bấm biểu tượng giọt nước trong phòng 3D hoặc chọn **Chăm sóc → Nước & lọc → Châm nước**. Nhập lượng muốn châm, ví dụ **2,5 lít**. Hồ giữ nước tới vạch đầy. Nếu châm thêm, hộp thoại báo lượng sẽ tràn và phần nước tràn mang theo một phần chất hòa tan trong hồ.
+**Châm nước theo lít.** Chọn **Chăm hồ → Châm nước** trong phòng 3D hoặc **Chăm sóc → Nước & lọc → Châm nước** ở màn hình chính. Nhập lượng muốn châm, ví dụ **2,5 lít**. Hồ giữ nước tới vạch đầy. Nếu châm thêm, hộp thoại báo lượng sẽ tràn và phần nước tràn mang theo một phần chất hòa tan trong hồ.
 
 **Thiết lập hồ.** Mở **Chăm sóc → Thiết lập hồ** để chọn hệ chơi, chỉnh máy sưởi hoặc chiller, cấu hình bơm và van, chia ngăn vật liệu lọc hoặc đưa cây cắt cắm lên mặt nước. Các hệ **Chơi cá**, **Chơi cây** và **Thủy sinh** đưa ra gợi ý riêng. Bạn vẫn có thể tự kết hợp cá, cây và thiết bị. Chiller, phân nền, men vi sinh và bộ CO₂ nằm ở **Cửa hàng → Vật tư**. Các loại cám, cá mồi và tép hoặc thịt nằm ở **Cửa hàng → Thức ăn**. Mỗi loại có hũ riêng sau khi mở từ kho.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.2.0/ThuyCanh.apk). Bật định vị và cấp quyền vị trí khi mở phòng lần đầu.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.3.0/ThuyCanh.apk). Bật định vị và cấp quyền vị trí khi mở phòng lần đầu.
 - **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.2.0/ThuyCanh.html). Nếu trình duyệt chặn vị trí khi mở tệp, dùng bản web HTTPS hoặc phục vụ tệp qua localhost.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.3.0/ThuyCanh.html). Nếu trình duyệt chặn vị trí khi mở tệp, dùng bản web HTTPS hoặc phục vụ tệp qua localhost.
 
 **Rải cát từ bịch 1 kg.** Mua cát suối sáng hoặc cát đen vào kho, rồi chọn bịch trong phòng 3D. Nhấn giữ trực tiếp bịch cát để cầm lên, kéo để rải thành đường hoặc giữ yên để vun thành ụ. Nhấc tay để dừng. Sau khi chọn **Lưu cát đã rải**, phần dư vẫn ở trong bịch và kho hiển thị số gam còn lại. Có thể hoàn tác một nét hoặc hủy lượt rải trước khi lưu. [Xem dòng cát rơi và đường cát đọng trên đáy hồ](./art/thuy-canh/rai-cat-1.6.jpg).
 
@@ -34,7 +38,7 @@ Chạm nút hai công tắc ở góc phải để mở **Điều khiển**. Tạ
 
 **Di chuyển.** Vào phòng 3D rồi giữ cần ở góc dưới bên trái. Đẩy nhẹ để đi chậm, đẩy ra ngoài để đi nhanh hơn. Dùng ngón phải vuốt để nhìn quanh, hoặc kéo món đồ khi đang bố trí. Thả cần để dừng. Mặt nước và thành kính thay đổi theo góc nhìn. Khi đến gần hồ, bạn có thể quan sát gợn nước gần đầu ra của lọc, vây mỏng và vảy cá dưới ánh sáng. [Ảnh phòng và cần di chuyển](./art/thuy-canh/phong-1.3.png) · [Cá vàng nhìn nghiêng](./art/thuy-canh/ca-vang-1.3.png).
 
-**Dựng phòng.** Nhấn **Vào phòng 3D** để đi vào phòng toàn màn hình. Mở **Kho đồ** ngay trong phòng để lấy đồ, dời đồ đã đặt hoặc mua thêm từ cửa hàng. Bạn có thể xếp nhiều món liên tiếp. Nhấn **Ra khỏi phòng** để trở lại màn hình nuôi cá. Mua kệ và hồ riêng trong **Cửa hàng**. Từ phòng, nhấn **Bố trí**, chọn kệ trong kho rồi chạm hoặc kéo trên sàn 3D. Xoay hai ngón để chỉnh hướng kệ rồi xác nhận. Chọn hồ để đặt trực tiếp trên sàn hoặc lên một mặt kệ đủ rộng. Vuốt một ngón để nhìn quanh và chạm sàn để bước tới đó. Kéo hai ngón để tiến, lùi hoặc bước ngang. Đang đặt đồ, dùng một ngón để dời món đó hoặc chọn **Nhìn quanh** để đổi hướng nhìn. Trên máy tính có thể dùng WASD. Khi bố trí cây, đá hay cát, góc nhìn tiến lại gần hồ. Dùng **Đã bố trí** để dời đồ. Muốn dời một kệ đang đỡ hồ, dời hồ xuống sàn trước.
+**Dựng phòng.** Trong **Kho đồ** của phòng 3D, mở **Cửa hàng** để mua kệ và hồ riêng. Mục **Đã đặt** dùng để dời đồ trong phòng. Muốn dời một kệ đang đỡ hồ, dời hồ xuống sàn trước. Khi bố trí cây, đá hay cát, góc nhìn tiến lại gần hồ. Trên máy tính có thể dùng WASD để đi, cùng Q và E để xoay kệ hoặc hồ trên sàn khi đang bố trí.
 
 Khi cập nhật từ Thủy Cảnh 1.0, mỗi bộ hồ và kệ cũ được tách thành hai món. Hồ đã đặt vẫn có kệ đỡ, giữ cá và đồ bên trong. Bộ đang nằm trong kho sẽ thành một hồ và một kệ trong kho. Nếu các bộ cũ chiếm cùng một vị trí, game dời bộ được xếp sau tới khoảng trống gần đó.
 

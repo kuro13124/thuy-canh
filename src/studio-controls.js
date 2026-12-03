@@ -3,13 +3,14 @@ import {ROOM_ZOOM_MIN,ROOM_ZOOM_MAX} from './room-zoom.js';
 
 const zoomNumber=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 
-export function zoomControl(){
+export function zoomControl(recenter=false){
   return `<details class="room-lens">
     <summary aria-label="Chỉnh mức zoom" title="Chỉnh mức zoom">${icon('Search',16)}<span data-zoom-value>1×</span></summary>
     <div class="room-lens-panel">
       <div class="room-lens-heading"><b>Góc nhìn</b><button type="button" data-act="studio-zoom-reset" title="Về mức zoom 1×">Về 1×</button></div>
       <input type="range" data-room-zoom min="${ROOM_ZOOM_MIN}" max="${ROOM_ZOOM_MAX}" step=".01" value="1" aria-label="Mức zoom của phòng">
       <button type="button" data-act="studio-zoom-lock" aria-pressed="false">${icon('LockKeyhole',16)}<span>Khóa làm mặc định</span></button>
+      ${recenter?`<button type="button" data-act="reset">${icon('RotateCcw',16)} Về cửa phòng</button>`:''}
     </div></details>`;
 }
 

@@ -23,7 +23,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
   camera.near=.007;camera.far=96;
   let targetZoom=clampRoomZoom(zoom),drawnZoom=targetZoom;
   camera.fov=roomZoomToFov(drawnZoom);
-  let yaw=0,pitch=0,side=0,forward=0,destination=null;
+  let yaw=0,pitch=0,side=0,forward=0;
   const keys=new Set();
   function apply(){
     camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld();stage.invalidate();
@@ -44,7 +44,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
   function setPose(pose){
     if(!pose||!['x','y','z','yaw','pitch'].every(k=>Number.isFinite(pose[k])))return false;
     camera.position.set(clamp(pose.x,-ROOM_WIDTH/2+.10,ROOM_WIDTH/2-.10),clamp(pose.y,.10,1.68),clamp(pose.z,-ROOM_DEPTH/2+.10,ROOM_DEPTH/2-.10));
-    destination=null;pitch=clamp(pose.pitch,-1.49,1.35);yaw=pose.yaw;apply();return true;
+    pitch=clamp(pose.pitch,-1.49,1.35);yaw=pose.yaw;apply();return true;
   }
   function getPose(){const p=camera.position;return {x:p.x,y:p.y,z:p.z,yaw,pitch,fov:camera.fov};}
   function reset(){
@@ -95,21 +95,16 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
     apply();
   }
   function walk(x,z){
-    destination=null;
     moveGround(x*Math.cos(yaw)-z*Math.sin(yaw),-x*Math.sin(yaw)-z*Math.cos(yaw));
   }
-  function walkTo(p){
-    destination=p.clone();stage.invalidate();
-  }
-  function stopDestination(){destination=null;}
   const keymap={KeyW:'north',ArrowUp:'north',KeyS:'south',ArrowDown:'south',KeyA:'west',ArrowLeft:'west',KeyD:'east',ArrowRight:'east'};
   function keydown(e){if(keymap[e.code]){e.preventDefault();keys.add(e.code);}}
   function keyup(e){keys.delete(e.code);}
-  function stop(){keys.clear();destination=null;side=forward=0;}
+  function stop(){keys.clear();side=forward=0;}
   canvas.tabIndex=0;canvas.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',stop);
-  return {setPose,getPose,reset,aim,look,walk,walkTo,stop,stopDestination,setZoom,getZoom:()=>targetZoom,zoomBy,
+  return {setPose,getPose,reset,aim,look,stop,setZoom,getZoom:()=>targetZoom,zoomBy,
     zoom(n){return zoomBy(n>0?1.2:1/1.2);},
-    setWalking(x,z){destination=null;side=clamp(x,-1,1);forward=clamp(z,-1,1);stage.invalidate();},
+    setWalking(x,z){side=clamp(x,-1,1);forward=clamp(z,-1,1);stage.invalidate();},
     step(dt){
       if(drawnZoom!==targetZoom){
         // Magnification changes keep the eye stationary. Exponential damping
@@ -121,13 +116,6 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
       const held=key=>Array.from(keys).some(code=>keymap[code]===key);
       const x=side+Number(held('east'))-Number(held('west')),z=forward+Number(held('north'))-Number(held('south'));
       if(x||z){const s=dt*.88/Math.max(1,Math.hypot(x,z));walk(x*s,z*s);}
-      else if(destination){
-        const p=camera.position,dx=destination.x-p.x,dz=destination.z-p.z,len=Math.hypot(dx,dz);
-        if(len<.02){destination=null;return;}
-        const f=Math.min(1,dt*1.05/len),before=len;
-        moveGround(dx*f,dz*f);
-        if(Math.hypot(destination.x-p.x,destination.z-p.z)>=before-.0002)destination=null;
-      }
     },
     dispose(){stop();canvas.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',stop);}
   };
