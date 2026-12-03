@@ -66,3 +66,6 @@
 .room-touch .placement-window .room-joystick{display:block}
 .room-touch .spatial-dialog .room-joystick{--stick-size:clamp(76px,21vmin,100px);left:12px;bottom:12px}
 .room-touch .placement-window:has(.placement-status:not([hidden])) .room-joystick{display:none}
+
+#tank-frame.immersive:is([data-zone="shop"],[data-zone="street"],[data-zone="yard"]) .room-visit-tools :is(.room-task,.visit-inventory){display:none}
+#tank-frame.immersive:is([data-zone="shop"],[data-zone="street"],[data-zone="yard"]) #visit-tank{padding:.45rem .7rem;background:rgb(18 40 37 / .84);color:#fff;border-radius:1rem;font-size:.78rem;text-align:center}

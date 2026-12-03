@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry,
   DoubleSide, Group, IcosahedronGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial,
-  SphereGeometry, Vector3
+  SphereGeometry, Vector3,TextureLoader,SRGBColorSpace,RepeatWrapping
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -79,6 +79,7 @@ function skyMaterial(uniforms){
       void main(){vec4 w=modelMatrix*vec4(position,1.);ray=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader:`varying vec3 ray;
       uniform float daylight,cloud,elapsed;uniform vec3 horizon;
+      ${uniforms.skyPhoto?'uniform sampler2D skyPhoto;':''}
       float hash(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){
         vec2 i=floor(p),f=fract(p);vec2 k=f*f*(3.-2.*f);
@@ -92,6 +93,13 @@ function skyMaterial(uniforms){
         float banks=.52*noise(p)+.29*noise(2.1*p)+.13*noise(p*4.);
         float wisps=smoothstep(.73-cloud*.55,.92-cloud*.55,banks)*smoothstep(-.025,.18,d.y);
         sky=mix(sky,mix(vec3(.043,.058,.092),vec3(.69,.75,.81),daylight),wisps*.83);
+        ${uniforms.skyPhoto?`
+          vec2 skyUV=vec2(atan(d.z,d.x)*.159155+.68,asin(clamp(d.y,-1.,1.))*.31831+.50);
+          vec3 photo=texture2D(skyPhoto,skyUV).rgb;
+          float luma=dot(photo,vec3(.2126,.7152,.0722));
+          photo=mix(photo,vec3(luma*.94,luma,luma*1.04),cloud*.72);
+          sky=mix(sky,photo*(1.-cloud*.25),smoothstep(.045,.40,daylight)*smoothstep(-.06,.11,d.y));
+        `:''}
         if(daylight<.3){
           vec2 stars=floor(d.xy*560.);
           sky+=step(.997,hash(stars))*(1.-daylight)*smoothstep(.08,.35,d.y)*.13;
@@ -337,12 +345,17 @@ function mountains(b){
 }
 
 const scenery={garden,fields,city,mountains};
-export function mountExterior(){
+export function mountExterior(skyImage=null){
   const group=new Group();group.name='Cảnh ngoài cửa sổ';
   const horizon={value:new Color(0xa6bcc2)},uniforms={
     horizon,daylight:{value:1},cloud:{value:.15},season:{value:0},rain:{value:0},elapsed:{value:0}
   };
+  if(skyImage){
+    const map=new TextureLoader().load(skyImage);map.colorSpace=SRGBColorSpace;map.wrapS=RepeatWrapping;
+    uniforms.skyPhoto={value:map};
+  }
   const sky=new Mesh(new SphereGeometry(78,24,12),skyMaterial(uniforms));
+  if(uniforms.skyPhoto)sky.material.addEventListener('dispose',()=>uniforms.skyPhoto.value.dispose());
   sky.renderOrder=-5;group.add(sky);
   const landscape=new Group();group.add(landscape);
   let selected=null;

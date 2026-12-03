@@ -5,6 +5,9 @@ import {mountRoomJoystick} from './room-joystick.js';
 import {sandField,sandItemAt} from './hardscape.js';
 import {bedCoordinates} from './studio-hardscape.js';
 import {pickSandBed,sandPourTool} from './studio-sand-tool.js';
+import {townWalkable,townStart,townZone,shopLayout} from './neighborhood-layout.js';
+import {streetArchitecture} from './neighborhood-street.js';
+import {shopDisplays} from './neighborhood-shop.js';
 import {studioRoomScene} from './studio-room-scene.js';
 import {studioItem} from './studio-inventory.js';
 import {standDeck} from './stand-specs.js';
@@ -58,18 +61,30 @@ export function mountStudioRoom(container,options){
     const report=onError;
     host.append(note);queueMicrotask(()=>{if(active)report?.(reason);});
   }
-  try{stage=createRoomStage(host,false,'Phòng nuôi cá 3D, góc nhìn người chơi.',()=>fault(new Error('Mất kết nối WebGL.')),false,true,true);}
+  try{stage=createRoomStage(host,false,options.merchandise?'Khu phố 3D, góc nhìn người chơi.':'Phòng nuôi cá 3D, góc nhìn người chơi.',()=>fault(new Error('Mất kết nối WebGL.')),false,true,true);}
   catch(e){
     fault(e);
     const noop=()=>{};
     return {setState:noop,setPreview:noop,pickPlacement:()=>null,grabPreview:()=>null,grabSandBag:()=>null,focusPreview:noop,setPose:noop,getPose:()=>null,setWalking:noop,look:noop,resetView:noop,zoom:noop,setZoom:noop,zoomBy:noop,getZoom:()=>options.zoom??1,feed:noop,setPaused:noop,dispose(){active=false;host.remove();}};
   }
-  const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH,outside3D:true});
+  const room=studioRoomScene({width:ROOM_WIDTH,depth:ROOM_DEPTH,outside3D:true,openDoor:!!options.merchandise});
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
   stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
+  const layout=options.merchandise?shopLayout(options.merchandise):null;
+  let streetView=null,store=null,zone=null;
+  const shopLights=[];
+  if(layout){
+    const street=new THREE.Group();street.name='Khu phố nhà vườn';stage.scene.add(street);
+    streetView=streetArchitecture(street,layout);
+    stage.scene.fog=new THREE.FogExp2(0xa9b7ab,.013);store=shopDisplays(street,layout,createStudioModel,releaseStudioResources,stage.captureCubeFace);
+    for(let i=0;i<2;i++){
+      const lamp=new THREE.PointLight(0xfff2db,0,7);street.add(lamp);shopLights.push(lamp);
+    }
+  }
   const marker=markerMesh();stage.scene.add(marker.group);
   navigation=firstPersonCamera(stage,()=>fixtures.values(),{
     zoom:options.zoom,
+    walkable:layout?(x,z)=>editing?Math.abs(x)<ROOM_WIDTH/2-.095&&Math.abs(z)<ROOM_DEPTH/2-.095:townWalkable(x,z,layout.back):undefined,
     isZoomLocked:()=>(activeOptions.isZoomLocked??options.isZoomLocked)?.()??false,
     onZoomChange:value=>(activeOptions.onZoomChange??options.onZoomChange)?.(value)
   });
@@ -283,6 +298,11 @@ export function mountStudioRoom(container,options){
   }
   function selectAt(cx,cy){
     if(!setRay(cx,cy))return;
+    if(layout&&zone!=='home'){
+      const id=zone==='shop'&&store.pick(raycaster);
+      if(id){options.onShopProduct?.(id);return true;}
+      return false;
+    }
     stage.scene.userData.poseForDraw(true);
     try{
       const roots=[...objects.values()].map(e=>e.group);
@@ -328,7 +348,26 @@ export function mountStudioRoom(container,options){
   let unbind=editing?null:homeGestures();
   stage.animate(dt=>{
     if(paused||failed)return;
-    navigation.step(dt);for(const e of objects.values())e.step?.(dt);
+    navigation.step(dt);
+    if(layout){
+      const p=stage.camera.position,next=townZone(p.x,p.z);
+      if(zone!==next){
+        zone=next;host.dataset.zone=zone;options.onZoneChange?.(zone);
+        const bounds=zone==='home'?new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)):
+          new THREE.Box3(vec(-12,0,zone==='shop'?12:-2),vec(12,4,zone==='shop'?layout.back:19));
+        stage.setSurface(bounds,true);if(zone!=='shop')for(const lamp of shopLights)lamp.intensity=0;
+      }
+      if(zone==='shop'){
+        const first=14.0,spacing=2.58,along=Math.max(0,(p.z-first)/spacing);
+        const bay=Math.floor(along),mix=along-bay;
+        shopLights.forEach((lamp,i)=>{
+          lamp.position.set(0,2.93,first+(bay+i)*spacing);
+          lamp.intensity=17*(i?mix:1-mix);
+        });
+      }
+      store.step(p,dt);
+    }
+    for(const e of objects.values())e.step?.(dt);
     room.stepWeather(dt);
     if(editing&&preview&&!marker.group.visible&&!sandTool)paintMarker();
     sandTool?.step(dt);
@@ -363,9 +402,11 @@ export function mountStudioRoom(container,options){
   configure(options);navigation.reset();
   if(options.pose)restorePose(options.pose);
   else if(editing&&!furnitureEdit)focusPreview();
+  else if(!editing&&layout)navigation.setPose(townStart);
   else if(!editing&&state.activeTankId)navigation.aim(fixtures.get(state.activeTankId),state.activeTankId,false);
   const controls={setState(next){state=next;sync();},
-    setClimate(climate){stage.setClimate?.(climate);room.setClimate(climate);stage.invalidate();},
+    setClimate(climate){stage.setClimate?.(climate);room.setClimate(climate);streetView?.setClimate(climate);
+      if(stage.scene.fog){stage.scene.fog.color.setHex(climate.light<.2?0x28303e:climate.rainy?0x87969c:0xb8bfb0);stage.scene.fog.density=climate.rainy?.023:.013;}stage.invalidate();},
     setPreview(next){
       if(!active||failed)return;
       const old=preview;preview=next;
@@ -396,7 +437,8 @@ export function mountStudioRoom(container,options){
       returnPose=navigation.getPose();unbind?.();unbind=null;
       target.append(host);stage.resize();suspend(false);
       configure(next);
-      if(next.pose)restorePose(next.pose);else if(!furnitureEdit)focusPreview();
+      if(layout&&townZone(returnPose.x,returnPose.z)!=="home")focusPreview();
+      else if(next.pose)restorePose(next.pose);else if(!furnitureEdit)focusPreview();
       const handle={...controls,setPaused:suspend,dispose(){
         if(!active||lease!==handle)return;
         lease=null;container.append(host);stage.resize();
@@ -416,7 +458,7 @@ export function mountStudioRoom(container,options){
       if(!active)return;
       active=false;joystick.dispose();navigation.dispose();for(const entry of [...objects.values()])retire(entry);
       unbind?.();
-      stage.dispose();host.remove();
+      store?.dispose();stage.dispose();host.remove();
     }
   };
 }

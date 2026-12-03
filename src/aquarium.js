@@ -503,6 +503,18 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   const lost=e=>{if(!closed){e.preventDefault();contextLost();}};
   canvas.addEventListener('webglcontextlost',lost,{once:true});
   return {scene,camera,canvas,controls,shadow,frameModel,invalidate,setSurface,resize,setClimate,
+    captureCubeFace(probe,face){
+      if(probe.coordinateSystem!==renderer.coordinateSystem){
+        probe.coordinateSystem=renderer.coordinateSystem;probe.updateCoordinateSystem();
+      }
+      probe.updateMatrixWorld(true);
+      const target=renderer.getRenderTarget(),side=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
+      const shadows=renderer.shadowMap.needsUpdate;
+      try{
+        renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(probe.renderTarget,face);
+        renderer.render(scene,probe.children[face]);
+      }finally{renderer.setRenderTarget(target,side,mip);renderer.shadowMap.needsUpdate=shadows;}
+    },
     hideSurface(){if(floor)floor.visible=false;},animate(fn){draw=fn;},
     setPaused(value){
       suspended=Boolean(value);last=0;resolution.resetTiming();

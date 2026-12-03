@@ -1,6 +1,10 @@
 # Thủy Cảnh
 
-Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
+Thủy Cảnh là game nuôi cá nước ngọt trên điện thoại. Nhà số 12 có sân vườn, mái hiên và phòng đặt hồ. Tiệm cá nằm bên kia đường. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
+
+**Đi mua cá.** Chọn **Vào khu phố 3D**, đi qua cổng sân, băng qua vạch kẻ đường rồi vào tiệm. Bên phải là dãy hồ cá và cây. Bên trái trưng bày hồ, kệ, lọc, đèn và vật tư. Chạm món để xem giá, chọn số lượng rồi mua. Đi về nhà số 12, bước qua cửa và mở **Kho đồ** để tự đặt món đã mua.
+
+[Xem mặt tiền tiệm cá](./art/thuy-canh/mat-tien-tiem-ca.jpg) · [Xem dãy hồ trưng bày](./art/thuy-canh/tiem-ca-3.0.jpg) · [Xem nhà số 12](./art/thuy-canh/nha-so-12.jpg) · [Tư liệu đồ họa](./src/assets/town/SOURCES.md)
 
 **Điều khiển phòng 3D.** Dùng cần bên trái để đi, vuốt khoảng trống để nhìn quanh và chụm hoặc tách hai ngón để zoom. **Kho đồ** mở các vật phẩm để bố trí. **Chăm hồ** gom thao tác cho ăn, châm nước, chỉnh đèn, đề-can và thời tiết. Chọn **Về cửa phòng** trong nút zoom để đặt lại góc nhìn.
 
@@ -18,9 +22,9 @@ Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điệ
 
 **Thiết lập hồ.** Mở **Chăm sóc → Thiết lập hồ** để chọn hệ chơi, chỉnh máy sưởi hoặc chiller, cấu hình bơm và van, chia ngăn vật liệu lọc hoặc đưa cây cắt cắm lên mặt nước. Các hệ **Chơi cá**, **Chơi cây** và **Thủy sinh** đưa ra gợi ý riêng. Bạn vẫn có thể tự kết hợp cá, cây và thiết bị. Chiller, phân nền, men vi sinh và bộ CO₂ nằm ở **Cửa hàng → Vật tư**. Các loại cám, cá mồi và tép hoặc thịt nằm ở **Cửa hàng → Thức ăn**. Mỗi loại có hũ riêng sau khi mở từ kho.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.5.0/ThuyCanh.apk). Bật định vị và cấp quyền vị trí khi mở phòng lần đầu.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v3.0.0/ThuyCanh.apk). Bật định vị và cấp quyền vị trí khi mở phòng lần đầu.
 - **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v2.5.0/ThuyCanh.html). Nếu trình duyệt chặn vị trí khi mở tệp, dùng bản web HTTPS hoặc phục vụ tệp qua localhost.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v3.0.0/ThuyCanh.html). Nếu trình duyệt chặn vị trí khi mở tệp, dùng bản web HTTPS hoặc phục vụ tệp qua localhost.
 
 **Rải cát từ bịch 1 kg.** Mua cát suối sáng hoặc cát đen vào kho, rồi chọn bịch trong phòng 3D. Nhấn giữ trực tiếp bịch cát để cầm lên, kéo để rải thành đường hoặc giữ yên để vun thành ụ. Nhấc tay để dừng. Sau khi chọn **Lưu cát đã rải**, phần dư vẫn ở trong bịch và kho hiển thị số gam còn lại. Có thể hoàn tác một nét hoặc hủy lượt rải trước khi lưu. [Xem dòng cát rơi và đường cát đọng trên đáy hồ](./art/thuy-canh/rai-cat-1.6.jpg).
 

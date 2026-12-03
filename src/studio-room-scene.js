@@ -4,6 +4,7 @@ import {excludeFixtureLight} from './fixture-visuals.js';
 import {roomFootprints} from './studio-room-layout.js';
 import {roomPhotos,roomTextures,roomWindow} from './studio-room-materials.js';
 import {mountExterior} from './room-exterior.js';
+import townSky from './assets/town/sky.webp';
 
 function roomFinish(parameters){
   return excludeFixtureLight(new MeshStandardMaterial(parameters));
@@ -63,7 +64,7 @@ function furnitureShadows(group,width,depth){
   };
 }
 
-export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
+export function studioRoomScene({width=3.35,depth=2.65,outside3D=false,openDoor=false}={}){
   const group=new Group();group.name='Phòng đặt hồ';
   const height=2.8,images=roomTextures(!outside3D);
   const oak=roomFinish({map:images.floor,roughness:.90,roughnessMap:images.finish,bumpMap:images.finish,bumpScale:.0012});
@@ -72,7 +73,7 @@ export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
   for(let i=0;i<floorUV.count;i++)floorUV.setXY(i,floorUV.getX(i)*floorW/1.70,floorUV.getY(i)*floorD/1.70);
   const ground=new Mesh(groundMesh,oak);
   ground.rotation.x=-Math.PI*.5;ground.receiveShadow=true;group.add(ground);
-  const plaster=new MeshStandardMaterial({map:images.plaster,color:0xf4eee3,roughness:.96,shadowSide:DoubleSide});
+  const plaster=new MeshStandardMaterial({map:images.plaster,color:0xf4eee3,roughness:.96,shadowSide:DoubleSide,side:openDoor?DoubleSide:0});
   plaster.onBeforeCompile=shader=>{
     shader.uniforms.roomWidth={value:width};shader.uniforms.roomDepth={value:depth};
     shader.vertexShader='varying vec3 wallPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallPosition=position;');
@@ -91,7 +92,8 @@ export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
   // This is one continuous wall with a true opening. Direct daylight and the
   // shadow of the window bars can now travel through it and onto nearby tanks.
   const win=roomWindow(width),below=win.y-win.height/2,above=win.y+win.height/2;
-  function wall(span,x,z,angle,windowed=false){
+  const doorX=-width*.21;
+  function wall(span,x,z,angle,windowed=false,doorway=false){
     const wallGroup=new Group();wallGroup.position.set(x,0,z);wallGroup.rotation.y=angle;
     function panel(x0,x1,y0,y1,inset,material,casts){
       const geo=new PlaneGeometry(x1-x0,y1-y0),uv=geo.attributes.uv;
@@ -104,12 +106,16 @@ export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
       const left=win.x-win.width/2,right=win.x+win.width/2;
       panel(-span/2,left,0,height,0,plaster,true);panel(right,span/2,0,height,0,plaster,true);
       panel(left,right,0,below,0,plaster,true);panel(left,right,above,height,0,plaster,true);
+    }else if(doorway){
+      panel(-span/2,doorX-.45,0,height,0,plaster,true);panel(doorX+.45,span/2,0,height,0,plaster,true);
+      panel(doorX-.45,doorX+.45,2.10,height,0,plaster,true);
+      group.add(wallGroup);return wallGroup;
     }else panel(-span/2,span/2,0,height,0,plaster,true);
     panel(-span/2,span/2,0,.071,.006,trim,false);
     panel(-span/2,span/2,.071,.078,.009,enamel,false);
     group.add(wallGroup);return wallGroup;
   }
-  const back=wall(width,0,-depth/2,0,true),front=wall(width,0,depth/2,Math.PI);
+  const back=wall(width,0,-depth/2,0,true),front=wall(width,0,depth/2,Math.PI,false,openDoor);
   wall(depth,-width/2,0,Math.PI/2);wall(depth,width/2,0,-Math.PI/2);
   function joinery(parent,size,point,material,casts=false){
     const part=new Mesh(new BoxGeometry(...size),material);
@@ -117,17 +123,21 @@ export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
   }
   const timber=roomFinish({color:0xd9c9b4,map:images.wood,roughness:.58}),bronze=roomFinish({color:0x89745c,roughness:.36,metalness:.60});
   images.wood.rotation=Math.PI/2;images.wood.repeat.set(1.6,3.5);
-  const doorX=-width*.21;
-  joinery(front,[.90,2.085,.025],[doorX,1.043,.022],bronze);
-  joinery(front,[.862,2.047,.032],[doorX,1.035,.047],timber);
+  const doorLeaf=new Group();front.add(doorLeaf);
+  if(openDoor){
+    const hinge=doorX+.429;doorLeaf.rotation.y=Math.PI*.49;
+    doorLeaf.position.set(hinge*(1-Math.cos(doorLeaf.rotation.y)),0,hinge*Math.sin(doorLeaf.rotation.y));
+  }
+  joinery(doorLeaf,[.90,2.085,.025],[doorX,1.043,.022],bronze);
+  joinery(doorLeaf,[.862,2.047,.032],[doorX,1.035,.047],timber);
   for(const sign of [-1,1])joinery(front,[.052,2.125,.066],[doorX+sign*.47,1.0625,.045],enamel);
   joinery(front,[.991,.052,.066],[doorX,2.13,.045],enamel);
   const handleX=doorX-.334;
-  joinery(front,[.045,.127,.012],[handleX,1.014,.07],bronze);
+  joinery(doorLeaf,[.045,.127,.012],[handleX,1.014,.07],bronze);
   const knob=new Mesh(new CylinderGeometry(.012,.012,.041,12),bronze);
-  knob.rotation.x=Math.PI/2;knob.position.set(handleX,1.033,.094);front.add(knob);
-  joinery(front,[.114,.017,.022],[handleX+.047,1.033,.110],bronze);
-  for(const h of [.24,1.71])joinery(front,[.015,.065,.011],[doorX+.427,h,.071],bronze);
+  knob.rotation.x=Math.PI/2;knob.position.set(handleX,1.033,.094);doorLeaf.add(knob);
+  joinery(doorLeaf,[.114,.017,.022],[handleX+.047,1.033,.110],bronze);
+  for(const h of [.24,1.71])joinery(doorLeaf,[.015,.065,.011],[doorX+.427,h,.071],bronze);
   joinery(front,[.081,.116,.014],[doorX-.68,1.14,.019],enamel);
   joinery(front,[.041,.055,.008],[doorX-.68,1.145,.032],trim);
 
@@ -179,7 +189,7 @@ export function studioRoomScene({width=3.35,depth=2.65,outside3D=false}={}){
   const ceiling=new Mesh(new PlaneGeometry(width,depth),roomFinish({color:0xf0ebe4,roughness:.94,shadowSide:DoubleSide}));
   ceiling.rotation.x=Math.PI/2;ceiling.position.y=height;ceiling.castShadow=true;group.add(ceiling);
   batchSurfaces(group);
-  const outside=outside3D?mountExterior():null;
+  const outside=outside3D?mountExterior(openDoor?townSky:null):null;
   if(outside){
     outside.group.position.z=-depth/2;
     group.add(outside.group);

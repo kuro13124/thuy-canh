@@ -17,7 +17,7 @@ export function poseMatrix(piece){
   return new Matrix4().makeRotationY(piece.rotation).setPosition(worldPoint(piece.position,piece.height));
 }
 
-export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,onZoomChange}={}) {
+export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,onZoomChange,walkable}={}) {
   const {camera,canvas}=stage;
   camera.rotation.order='YXZ';
   camera.near=.007;camera.far=96;
@@ -43,7 +43,8 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
   }
   function setPose(pose){
     if(!pose||!['x','y','z','yaw','pitch'].every(k=>Number.isFinite(pose[k])))return false;
-    camera.position.set(clamp(pose.x,-ROOM_WIDTH/2+.10,ROOM_WIDTH/2-.10),clamp(pose.y,.10,1.68),clamp(pose.z,-ROOM_DEPTH/2+.10,ROOM_DEPTH/2-.10));
+    if(walkable?.(pose.x,pose.z))camera.position.set(pose.x,clamp(pose.y,.10,1.68),pose.z);
+    else camera.position.set(clamp(pose.x,-ROOM_WIDTH/2+.10,ROOM_WIDTH/2-.10),clamp(pose.y,.10,1.68),clamp(pose.z,-ROOM_DEPTH/2+.10,ROOM_DEPTH/2-.10));
     pitch=clamp(pose.pitch,-1.49,1.35);yaw=pose.yaw;apply();return true;
   }
   function getPose(){const p=camera.position;return {x:p.x,y:p.y,z:p.z,yaw,pitch,fov:camera.fov};}
@@ -77,7 +78,9 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
     // The player's body occupies the floor under their eye, including when
     // looking down into a tank. Stop short of furniture and room walls.
     const radius=.095;
-    if(Math.abs(p.x)>ROOM_WIDTH/2-radius||Math.abs(p.z)>ROOM_DEPTH/2-radius)return true;
+    const inside=Math.abs(p.x)<=ROOM_WIDTH/2-radius&&Math.abs(p.z)<=ROOM_DEPTH/2-radius;
+    if(!(walkable?walkable(p.x,p.z):inside))return true;
+    if(!inside)return false;
     for(const piece of fixtures()){
       if(piece.height>.08||!roomFootprints[piece.id])continue;
       const local=p.clone().applyMatrix4(poseMatrix(piece).invert()),bounds=localBounds(piece.id);
@@ -115,7 +118,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
       }
       const held=key=>Array.from(keys).some(code=>keymap[code]===key);
       const x=side+Number(held('east'))-Number(held('west')),z=forward+Number(held('north'))-Number(held('south'));
-      if(x||z){const s=dt*.88/Math.max(1,Math.hypot(x,z));walk(x*s,z*s);}
+      if(x||z){const speed=walkable&&camera.position.z>ROOM_DEPTH/2?2.25:.88;const s=dt*speed/Math.max(1,Math.hypot(x,z));walk(x*s,z*s);}
     },
     dispose(){stop();canvas.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',stop);}
   };

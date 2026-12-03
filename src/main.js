@@ -62,6 +62,7 @@ function chooseRoomZoom(value){
   showRoomZoom(roomLens);
 }
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
+let worldZone='yard';
 let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false,roomShopReturn='stock';
 let tankToolSource='',toolBuyReturn=null;
 let standFitTank='',roomStandFitTank='';
@@ -418,7 +419,19 @@ function ensureStudioRoom(slot){
   if(!aquarium){
     studioRoomMount=slot||document.createElement('div');
     studioRoomMount.id='aquarium';studioRoomMount.className='aquarium-mount';
-    aquarium=mountStudioRoom(studioRoomMount,{...roomZoomOptions(),state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
+    aquarium=mountStudioRoom(studioRoomMount,{...roomZoomOptions(),state,pose:lastRoomPose,merchandise,
+      onZoneChange(zone){worldZone=zone;syncVisitTarget();},
+      onShopProduct(id){
+        if(!immersive)return;
+        // The dialog opens on pointerup. Consume the click synthesized from
+        // that same release before it can activate the new dialog underneath.
+        const pending=new AbortController(),opts={capture:true,once:true,signal:pending.signal};
+        window.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();pending.abort();},opts);
+        window.addEventListener('pointerdown',()=>pending.abort(),opts);
+        setTimeout(()=>pending.abort(),450);
+        toolBuyReturn=null;shoppingInRoom=false;renderBuyDialog(id);
+      },
+      onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
       onItemClick:selectRoomItem,onClearItem:clearRoomItem,onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
     aquarium.setPaused(!slot||document.hidden||dialog.open);
     aquarium.setClimate?.(localWeather.view());
@@ -519,6 +532,12 @@ function mountOwnedTank(){
 function syncVisitTarget(){
   clearRoomItem();
   const slot=$('#visit-tank');if(!slot)return;
+  const frame=$('#tank-frame');
+  if(frame)frame.dataset.zone=worldZone;
+  if(worldZone!=='home'){
+    const hints={yard:'Sân nhà · Tiệm cá bên kia đường',street:'Khu phố · Nhà số 12 đối diện tiệm cá',shop:'Tiệm cá · Chạm món trên kệ để mua'};
+    slot.textContent=hints[worldZone];return;
+  }
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"')||
     (state.activeTankId?`<button type="button" class="room-current-tank" data-act="studio-tank-tools">${items[state.activeTankId].name}</button>`:'<span class="room-current-tank">Phòng trống</span>');
 }
@@ -757,7 +776,7 @@ function studioShopAction(item){
   const action=fitted?'inspect':furniture&&state.inventory?.[item.id]?'studio-setup':'buy';
   return {action,label:fitted?'Đã đặt':action==='studio-setup'?'Đặt vào phòng':'Mua vào kho',symbol:fitted?'Check':action==='studio-setup'?'Layers':'Plus'};
 }
-const studioPrice=item=>money(item.price)+(item.kind==='substrate'?' / bịch 1 kg':'');
+const studioPrice=item=>money(item.price)+(item.kind==='substrate'?` / bịch ${item.kg??1} kg`:'');
 const footprintLabel=({width,depth,bow=0})=>`${num(width)} × ${num(depth+bow)} cm`;
 function standFitPicker(id,selected){
   return `<label class="stand-fit"><span>Kệ vừa hồ</span><select id="${id}"><option value="">Tất cả kích thước</option>
@@ -1127,7 +1146,7 @@ function renderBuyDialog(id,open=true) {
   if(studio){
     const issue=game.purchaseIssue(id);
     const art=hasSupplyIcon(item)?`<div class="purchase-pic model-art">${supplyArt(item)}</div>`:`<button class="purchase-pic model-art ${item.color}" data-act="inspect" data-id="${id}"><img src="${img(id)}" alt=""><span class="viewer-hint">${icon('Orbit',15)} Xem 360°</span></button>`;
-    const quantity=['tank','stand'].includes(item.kind)?'':`<label class="studio-quantity">${item.kind==='substrate'?'Số bịch 1 kg':'Số lượng'} <input id="studio-buy-count" type="number" inputmode="numeric" min="1" step="1" value="1"></label>`;
+    const quantity=['tank','stand'].includes(item.kind)?'':`<label class="studio-quantity">${item.kind==='substrate'?`Số bịch ${item.kg??1} kg`:'Số lượng'} <input id="studio-buy-count" type="number" inputmode="numeric" min="1" step="1" value="1"></label>`;
     const contents=art+`<div class="purchase-copy"><h2 id="dialog-title">${item.name}</h2><p>${item.description}</p>${socialNote(id)}${quantity}
       <div class="purchase-price"><span>Thành tiền</span><b id="studio-total">${money(item.price)}</b></div>
       <p>${issue?esc(issue):item.action==='buyFood'?'Mua xong, mở gói từ kho hoặc từ nút Cho ăn của hồ.':'Mua vào kho. Bạn chọn hồ và vị trí khi bố trí.'}</p><p class="form-error" role="alert"></p>
@@ -1525,7 +1544,8 @@ document.addEventListener('click',async e=>{
       const count=Number($('#studio-buy-count')?.value??1);
       await game.buyStock(id,count);
       if(!returnFromToolBuy()){
-        if(immersive&&shoppingInRoom&&roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
+        if(immersive&&worldZone==='shop'){dialog.close();}
+        else if(immersive&&shoppingInRoom&&roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
         else if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}
         else dialog.close();
       }
