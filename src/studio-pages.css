@@ -194,3 +194,6 @@
 .studio #studio-water-pour{display:grid;gap:10px}
 .studio #studio-water-pour .setup-field{display:grid;gap:5px}
 .studio #studio-water-pour .water-hint{margin:0}
+.studio .weather-modal .weather-readings{margin:0 0 12px}
+.studio .weather-modal .workshop-form{margin-bottom:4px}
+.studio .weather-modal small{color:var(--muted,#c3d2dc)}

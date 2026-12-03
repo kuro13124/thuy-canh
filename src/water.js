@@ -105,7 +105,8 @@ export function ageTankWater(tank,end,load,digesting) {
     const decay=foodDecay.rate;
     const clogBand=gear?Math.min(10,Math.floor((gear.clog+EPS)/10)):0;
     const flow=gear?.on&&setup?.power!==false?(1-.082*clogBand)*ratedFlow(tank):0;
-    const step=tank.upkeep?.level!=null?upkeepInterval(tank,flow,load,decay):null;
+    const from=end-remaining*HOUR;
+    const step=tank.upkeep?.level!=null?upkeepInterval(tank,flow,load,decay,from):null;
     const capture=Math.min(1,flow*strength/(1+strength)+media.screen*flow*.21);
     const food=load>0||w.ammonia>EPS||w.nitrite>EPS;
     const foodSolids=step ? .025*decay : 0;
@@ -116,7 +117,6 @@ export function ageTankWater(tank,end,load,digesting) {
     const exchange=step?target-1.65*step.thermal-18*step.film/(1+agitation)-1.6*decay+step.bubble*12/(1+agitation):target;
     const respiration=step?1.2*plants:0;
     const nightTarget=bound(exchange-respiration);
-    const from=end-remaining*HOUR;
     const seedHours=setup?.seedUntil>from?(setup.seedUntil-from)/HOUR:Infinity;
     const soilHours=setup?.soilUntil>from?(setup.soilUntil-from)/HOUR:Infinity;
     const lamp=tank.lighting?lampFactor(tank,from):1;

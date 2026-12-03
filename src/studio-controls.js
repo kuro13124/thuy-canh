@@ -40,6 +40,7 @@ export function studioControls(soundOn, volume, photo) {
         <span>Âm thanh<small>${soundOn?'Đang bật':'Đang tắt'}</small></span>
       </button>
       <button class="guide-control" data-act="handbook"><span class="control-disc">${icon('BookOpen',20)}</span><span>Sổ tay nuôi cá</span></button>
+      <button class="guide-control" data-act="studio-weather"><span class="control-disc">${icon('Clock',20)}</span><span>Thời tiết và mùa</span></button>
       <label class="volume-control" for="studio-volume"><span>Âm lượng</span><output for="studio-volume">${volume}%</output>
         <input id="studio-volume" type="range" min="0" max="100" step="1" value="${volume}" style="--level:${volume}%">
       </label>

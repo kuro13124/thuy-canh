@@ -32,8 +32,8 @@ export function temperatureBand(id){
   return warm.has(id)?[25,29]:[22,28];
 }
 export function gearSettings(tank){return tank.workshop?.filters?.[tank.filterId];}
-export function thermalGoal(tank){
-  const room=climateBands[tank.workshop?.climate]??22;
+export function thermalGoal(tank,ambient){
+  const room=ambient??climateBands[tank.workshop?.climate]??22;
   const heated=Math.max(room,tank.upkeep.heaterTarget??room);
   return Math.min(heated,tank.workshop?.chillerTarget??heated);
 }

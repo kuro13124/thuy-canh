@@ -132,13 +132,22 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
   // Sample distant scenery by sightline, so it shifts behind the jamb as the
   // observer walks past a window. The panorama carries its own daylight.
   const glazing=new MeshBasicMaterial({map:images.outdoors,toneMapped:false});
+  const brightness={value:1},weatherCloud={value:0},rain={value:0},rainTime={value:0},autumn={value:0};
   glazing.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{brightness,weatherCloud,rain,rainTime,autumn});
     shader.vertexShader='varying vec3 windowSight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwindowSight=(modelMatrix*vec4(position,1.)).xyz;');
-    shader.fragmentShader='varying vec3 windowSight;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
+    shader.fragmentShader='varying vec3 windowSight;uniform float brightness,weatherCloud,rain,rainTime,autumn;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
       'vec3 ray=normalize(windowSight-cameraPosition);',
       // The photo covers a little more than the visible rear hemisphere.
       'vec2 skyUV=equirectUv(ray);skyUV.x=(skyUV.x+.01)/.52;',
-      'diffuseColor*=texture2D(map,skyUV);'
+      'diffuseColor*=texture2D(map,skyUV);',
+      'vec3 viewCol=diffuseColor.rgb; float luma=dot(viewCol,vec3(.22,.69,.09));',
+      'float leaves=clamp((viewCol.g-viewCol.r)*2.,0.,1.);',
+      'viewCol=mix(viewCol,viewCol*vec3(1.35,.84,.56),leaves*autumn);',
+      'viewCol=mix(viewCol,vec3(luma)*vec3(.88,.98,1.08),weatherCloud*.65);',
+      'float stripe=windowSight.x*50.+windowSight.y*8.;float v=fract(windowSight.y*12.+rainTime*3.+floor(stripe)*.61703);',
+      'float drops=(1.-smoothstep(.019,.10,fract(stripe)))*(smoothstep(.76,.94,v)*(1.-smoothstep(.94,1.,v)));',
+      'diffuseColor.rgb=viewCol*vec3(.84+brightness*.16,.91+brightness*.09,1.)*brightness+drops*.32*rain*sqrt(brightness);'
     ].join('\n'));
   };
   glazing.customProgramCacheKey=()=>'garden-through-room-window';
@@ -157,7 +166,12 @@ export function studioRoomScene({width=3.35,depth=2.65}={}){
   batchSurfaces(group);
   const updateFurnitureShadows=furnitureShadows(group,width,depth);
   const overview=new Box3(new Vector3(-.53,-.10,-.19),new Vector3(.53,1.07,.19));
-  return {group,updateFurnitureShadows,setPosition(point,floor){
+  return {group,updateFurnitureShadows,setClimate(climate){
+    brightness.value=.15+.85*climate.light*(1-.35*climate.cloud);
+    weatherCloud.value=climate.cloud;
+    rain.value=climate.rainy?1:0;
+    autumn.value=climate.season==='autumn'?1:climate.season==='winter'?.65:0;
+  },stepWeather(dt){if(rain.value)rainTime.value=(rainTime.value+dt)%8;},setPosition(point,floor){
     const x=Number.isFinite(point?.x)?point.x:.5,z=Number.isFinite(point?.z)?point.z:.5;
     group.position.set((.5-x)*.61,floor-.0001,(.5-z)*.55);
     group.updateMatrixWorld(true);

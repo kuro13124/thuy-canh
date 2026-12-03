@@ -27,6 +27,8 @@ import {hardscapeItems,hardscapeById} from './studio-hardscape.js';
 import {studioSupplies,studioSuppliesById,supplyForCare} from './studio-supplies.js';
 import {workshopPanel} from './aquarium-workshop-panel.js';
 import {diets} from './aquarium-workshop.js';
+import {createRoomWeather,weatherCities,weatherPanel} from './studio-weather.js';
+import {activeRoomWeather} from './room-climate.js';
 import {setTankPump,rinseTankFilter,changeTankWater,primeTankCycle} from './water.js';
 import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView} from './ecology.js';
 import {mountStudioRoom} from './studio-world.js';
@@ -42,6 +44,7 @@ const asset = name => window.AQUASAVE_ASSETS?.[name] || `./${name}`;
 const img = id => asset(!studio&&Object.hasOwn(standsByTank,id)?tankSetImage(id):`fresh/thumbs/${baseItems[id]?.modelId??id}.webp`);
 const studio=document.documentElement.dataset.edition==='studio';
 const game=studio?createGameStore({edition:'studio'}):savingsGame;
+const localWeather=studio?createRoomWeather({apply:applyRoomWeather,changed:refreshRoomWeather}):null;
 const roomLens=studio?roomZoomPreference(()=>window.localStorage):null;
 function roomZoomOptions(){
   return {zoom:roomLens.value,isZoomLocked:()=>roomLens.locked,onZoomChange(value){
@@ -411,11 +414,25 @@ function ensureStudioRoom(slot){
     aquarium=mountStudioRoom(studioRoomMount,{...roomZoomOptions(),state,pose:lastRoomPose,onFishClick:(id,index,sex)=>showInspect(id,false,'',sex),
       onItemClick:selectRoomItem,onClearItem:clearRoomItem,onSelectTank:id=>{if(id!==state.activeTankId)perform(()=>game.selectTank(id));},onFryClick:()=>openBrood(false)});
     aquarium.setPaused(!slot||document.hidden||dialog.open);
+    aquarium.setClimate?.(localWeather.view());
   }else if(slot&&slot!==studioRoomMount){
     slot.replaceWith(studioRoomMount);
     aquarium.setState(state);
   }
   return aquarium;
+}
+async function applyRoomWeather(temperature){
+  const current=activeRoomWeather(game.getState().roomWeather,Date.now());
+  if(temperature===null&&!current)return;
+  await game.setRoomWeather(temperature);
+}
+function refreshRoomWeather(){
+  const view=localWeather.view();
+  aquarium?.setClimate?.(view);
+  if(modalKind==='studio-weather')showRoomWeather(view);
+}
+function showRoomWeather(view=localWeather.view()){
+  modal('studio-weather',modalHeading('Clock','Thời tiết và mùa','Phòng nuôi cá')+weatherPanel(view),'weather-modal');
 }
 function clearRoomItem(){
   const bar=$('.room-picked');
@@ -1141,6 +1158,10 @@ document.addEventListener('click',async e=>{
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-water-add'){showWaterPour();return;}
+    if(act==='studio-weather'){showRoomWeather();return;}
+    if(act==='studio-weather-locate'){localWeather.locate();return;}
+    if(act==='studio-weather-refresh'){void localWeather.refresh(true);return;}
+    if(act==='studio-weather-off'){await perform(()=>localWeather.disable());return;}
     if(act==='studio-workshop-action'){
       const tank=state.tanks[state.activeTankId];
       const setting=id==='setEmergent'?{key:value,enabled:tank.garden.patches.find(p=>p.key===value)?.bed?.placement!=='emergent'}:
@@ -1258,6 +1279,10 @@ document.addEventListener('click',async e=>{
   if(act==='restore')await perform(async()=>{
     if(!recoveryJson)return;
     await game.importSave(recoveryJson);
+    if(studio){
+      const view=localWeather.view();
+      await applyRoomWeather(view.report?.ambient??null);
+    }
     dialog.close();showToast('Đã nhập bản lưu.');
   });
 });
@@ -1349,6 +1374,12 @@ document.addEventListener('change',e=>{
   });
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='studio-weather-city'){
+    e.preventDefault();
+    const city=e.target.elements.city.value;
+    if(Object.hasOwn(weatherCities,city))perform(()=>localWeather.use({...weatherCities[city],city}));
+    return;
+  }
   if(e.target.id==='studio-water-pour'){
     e.preventDefault();
     const form=e.target,room=form.dataset.room;
@@ -1428,6 +1459,22 @@ async function openGame() {
   if(studio&&history.state?.thuyCanhRoom&&route==='ho-ca')setVisit(true,false);
   window.addEventListener('hashchange',()=>renderPage());
   game.subscribe(s=>{refresh(s);beginEcology(s);});
+  if(studio){
+    const tick=()=>{
+      if(document.hidden)return;
+      const view=localWeather.view();
+      aquarium?.setClimate?.(view);
+      if(modalKind==='studio-weather'){
+        const date=$('.weather-readings dd',dialog);
+        if(date)date.textContent=view.date;
+      }
+      void localWeather.refresh();
+    };
+    document.addEventListener('visibilitychange',tick);
+    window.addEventListener('online',()=>localWeather.refresh(true));
+    setInterval(tick,60_000);
+    tick();
+  }
   if(warning)showToast(warning,true);
 }
 openGame();

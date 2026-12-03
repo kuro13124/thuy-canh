@@ -1,5 +1,6 @@
 import {itemsById} from './catalog.js';
 import {approaches,climateBands,mediaTypes,pipeParts,pipeDiameters,workshopView} from './aquarium-workshop.js';
+import {activeRoomWeather} from './room-climate.js';
 
 function select(label,name,choices,current){
   return `<label class="setup-field">${label}<select name="${name}">${Object.entries(choices).map(([id,name])=>
@@ -11,6 +12,7 @@ const supply=(label,id,state)=>`<button class="small-button" data-act="${state.i
 const form=(action,fields,label)=>`<form class="workshop-form" data-workshop="${action}">${fields}<button class="small-button" type="submit">${label}</button></form>`;
 export function workshopPanel(state,tank){
   const view=workshopView(tank,tank.environment.cursor),eco=tank.ecology;
+  const liveClimate=activeRoomWeather(tank.roomWeather,tank.environment.cursor);
   const hint={
     fish:'Để đáy trống nếu muốn hút cặn dễ, tăng lưu lượng và chọn lọc theo tải cá.',
     plants:'Dùng nền hoặc phân nền cho cây ăn rễ. Có thể để hồ không cá và bổ sung CO₂ theo đèn.',
@@ -29,7 +31,9 @@ export function workshopPanel(state,tank){
     </section>
     <section class="panel"><h2>Nhiệt độ và oxy</h2>
       <p>Nước <strong>${eco.upkeep.temperature} °C</strong> · Oxy ${eco.water.oxygen}/100</p>
-      ${form('setRoomClimate',select('Nhiệt độ phòng','value',{winter:'Mùa lạnh · 17 °C',indoor:'Trong nhà · 22 °C',summer:'Mùa nóng · 31 °C'},view.climate??'indoor'),'Đổi nhiệt độ phòng')}
+      ${liveClimate?'<p>Phòng đang theo thời tiết · mục tiêu '+liveClimate.target.toLocaleString('vi-VN')+' °C.</p>':''}
+      <button type="button" class="small-button" data-act="studio-weather">Thời tiết và mùa</button>
+      ${form('setRoomClimate',select(liveClimate?'Nhiệt độ dự phòng':'Nhiệt độ phòng','value',{winter:'Mùa lạnh · 17 °C',indoor:'Trong nhà · 22 °C',summer:'Mùa nóng · 31 °C'},view.climate??'indoor'),liveClimate?'Lưu mức dự phòng':'Đổi nhiệt độ phòng')}
       <div class="life-actions">${view.hasChiller?form('setChiller',select('Chiller','value',temperatureOptions,view.chillerTarget??'off'),'Chỉnh chiller'):supply('chiller','supply_chiller',state)}
       ${eco.upkeep.hasHeater?form('setHeater',select('Máy sưởi','value',{off:'Tắt',...options([22,23,24,25,26,27,28,29,30])},eco.upkeep.heaterTarget??'off'),'Chỉnh sưởi'):supply('máy sưởi','supply_heater',state)}</div>
       ${warnings.length?`<ul>${warnings.map(w=>`<li>${itemsById[w.id].name} · ${w.min}–${w.max} °C${w.stress?' · stress nhiệt '+w.stress+'/100':''}${w.oxygen?' · oxy thấp':''}</li>`).join('')}</ul>`:''}

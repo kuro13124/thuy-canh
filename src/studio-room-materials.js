@@ -53,7 +53,7 @@ export function finishStand(material){
 }
 
 export function roomWindow(width){
-  return {x:-width*.19,y:1.62,width:Math.min(1.62,width*.41),height:.93};
+  return {x:-width*.10,y:1.56,width:Math.min(2.56,width*.60),height:1.42};
 }
 
 // A static irradiance/reflection probe seen from the middle of the room. The
@@ -92,5 +92,13 @@ export function roomDaylight(scene,width,depth){
   const env=new DataTexture(rgba,w,h);
   env.mapping=EquirectangularReflectionMapping;env.colorSpace=LinearSRGBColorSpace;env.needsUpdate=true;
   scene.environment=env;scene.environmentIntensity=range;
-  return {sun,env};
+  function setClimate(climate){
+    const light=climate.light*(1-.52*climate.cloud);
+    fill.intensity=.34+.47*light;
+    fill.color.setHex(light<.17?0x9fb8dc:0xe6effc);
+    sun.intensity=.03+2.35*light;
+    sun.color.setHex(light<.25?0xffd4a7:0xffefd4);
+    scene.environmentIntensity=1.25+range*.77*light;
+  }
+  return {sun,env,setClimate};
 }

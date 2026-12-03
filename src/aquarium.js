@@ -353,7 +353,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   controls.rotateSpeed=.57;controls.zoomSpeed=.86;controls.minPolarAngle=.045;controls.maxPolarAngle=Math.PI-.045;
   if(roomMode)controls.maxPolarAngle=Math.PI*.48;
   controls.autoRotate=viewer&&!reducedMotion();controls.autoRotateSpeed=.59;
-  const {env,sun}=roomMode?roomDaylight(scene,firstPerson?ROOM_WIDTH:3.35,firstPerson?ROOM_DEPTH:2.65):lighting(scene,fishPortrait,viewer);
+  const {env,sun,setClimate}=roomMode?roomDaylight(scene,firstPerson?ROOM_WIDTH:3.35,firstPerson?ROOM_DEPTH:2.65):lighting(scene,fishPortrait,viewer);
   const shadow=contactShadow(scene);
   let floor=null,lastShadow=-Infinity;
   function setSurface(bounds,grounded=false) {
@@ -455,7 +455,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   scheduleFrame();
   const lost=e=>{if(!closed){e.preventDefault();contextLost();}};
   canvas.addEventListener('webglcontextlost',lost,{once:true});
-  return {scene,camera,canvas,controls,shadow,frameModel,invalidate,setSurface,resize,
+  return {scene,camera,canvas,controls,shadow,frameModel,invalidate,setSurface,resize,setClimate,
     hideSurface(){if(floor)floor.visible=false;},animate(fn){draw=fn;},
     setPaused(value){
       suspended=Boolean(value);last=0;resolution.resetTiming();

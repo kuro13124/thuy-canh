@@ -3,6 +3,7 @@ import {coverTransmissionPercent as transmission,illuminatedHours,lampFactor,lig
 import {setWaterSource,topOffMinerals,mixPouredMinerals} from './mineral-water.js';
 import {thermalGoal} from './aquarium-workshop.js';
 import {roomFootprints} from './studio-room-layout.js';
+import {activeRoomWeather} from './room-climate.js';
 
 const HOUR=3_600_000;
 const ROOM_TEMP=22;
@@ -162,10 +163,13 @@ function band(value,speed,step,min,max) {
   return {value:clamp(i*step,min,max),hours:until>EPS?until:Infinity};
 }
 
-export function upkeepInterval(tank,flow,load,decay) {
-  const u=tank.upkeep,goal=tank.workshop?thermalGoal(tank):u.heaterTarget??ROOM_TEMP;
-  const heat=Math.abs(goal-u.temperature)>EPS?Math.sign(goal-u.temperature)*.8:0;
-  const temp=band(u.temperature,heat,1,tank.workshop?16:ROOM_TEMP,tank.workshop?32:30);
+export function upkeepInterval(tank,flow,load,decay,from=tank.environment.cursor) {
+  const u=tank.upkeep,weather=activeRoomWeather(tank.roomWeather,from+.001);
+  const goal=tank.workshop||weather?thermalGoal(tank,weather?.target):u.heaterTarget??ROOM_TEMP;
+  const heat=Math.abs(goal-u.temperature)>EPS?Math.sign(goal-u.temperature)*(weather ? .42 : .8):0;
+  const [usualLow,usualHigh]=tank.workshop?[16,32]:[ROOM_TEMP,30];
+  const temp=band(u.temperature,heat,1,weather||u.temperature<usualLow?12:usualLow,
+    weather||u.temperature>usualHigh?35:usualHigh);
   const evaporation=(.059+.002*(temp.value-ROOM_TEMP)+.012*flow)/Math.sqrt(itemsById[tank.id].capacity/6);
   const filmRate=.038+.046*Math.min(2,load)+.095*decay-.020*flow-(u.skimmerOn?1.2:0);
   const film=band(u.film,filmRate,10,0,100);
@@ -174,7 +178,8 @@ export function upkeepInterval(tank,flow,load,decay) {
   const stone=band(u.stoneWear,wearRate,10,0,100);
   const bubble=u.airPumpOn?stoneOutput(stone.value)/100:0;
   const untilTarget=heat?(goal-u.temperature)/heat:Infinity;
-  return {hours:Math.min(temp.hours,untilTarget,film.hours,cover.hours,stone.hours),
+  const forecastHours=weather?(weather.until-from)/HOUR:Infinity;
+  return {hours:Math.min(temp.hours,untilTarget,forecastHours,film.hours,cover.hours,stone.hours),
     temperature:temp.value,thermal:temp.value-ROOM_TEMP,film:film.value/100,bubble,light:transmission(cover.value)/100,
     heat,goal,evaporation,filmRate,scaleRate,wearRate};
 }

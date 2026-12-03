@@ -14,6 +14,7 @@ import {installHardscape,adjustSandPortions,maxSandPortions} from './studio-hard
 import {isRoomFurniture,positionFurniture,separateOldSets} from './studio-room-layout.js';
 import {supplyForCare,installStudioSupply} from './studio-supplies.js';
 import {workshops} from './aquarium-workshop.js';
+import {weatherLifetime} from './room-climate.js';
 export {catalog};
 
 const STORAGE_KEY = 'aqua-savings.game.v2';
@@ -183,6 +184,16 @@ function applyHistory(history,events,now,rejectFuture,studio) {
       separateFurniture=event.roomVersion===2;
       ecologyClock=tankTime;
     }else if(studio&&seen.size===1)throw new Error('Thiếu hồ khởi đầu.');
+    else if(event.type==='studioWeather'){
+      if(!studio||!(event.ambient===null||Number.isFinite(event.ambient)&&event.ambient>=12&&event.ambient<=35))
+        throw new Error('Nhiệt độ phòng không hợp lệ.');
+      const next=event.ambient===null?null:{target:event.ambient,until:tankTime+weatherLifetime,at:tankTime};
+      for(const room of [...Object.values(state.tanks),...Object.values(state.storedTanks)]){
+        advanceTankEcology(room,tankTime);
+        room.roomWeather=next;
+      }
+      state.roomWeather=next;
+    }
     else if(event.type==='separateFurniture'){
       if(!studio||separateFurniture)throw new Error('Không thể tách lại kệ đã chuyển đổi.');
       separateOldSets(state);
@@ -222,6 +233,7 @@ function applyHistory(history,events,now,rejectFuture,studio) {
           Object.assign(tank,{positions:{},substrate:null,sandPatches:[],rocks:[],layoutSerial:0,
             lighting:{active:null,owned:{},gardenDose:0,builtIn:false}});
           tank.garden.food.remaining=0;
+          tank.roomWeather=state.roomWeather??null;
         }
       }else if(item.kind!=='stand')putInTank(state,item,{...opts,tankId:event.tankId},tankTime);
       if(isRoomFurniture(id)&&separateFurniture)positionFurniture(state,id,event.position);
@@ -819,6 +831,9 @@ export function createGameStore({
     },
     selectTank(tankId,requestId) {
       return change(requestId,()=>({type:'selectTank',tankId}));
+    },
+    setRoomWeather(ambient,requestId){
+      return change(requestId,()=>({type:'studioWeather',ambient}));
     },
     changeLamp(setting,value,expectedTankId,expectedLampId,requestId) {
       return change(requestId,state=>{

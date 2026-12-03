@@ -314,6 +314,7 @@ export function mountStudioRoom(container,options){
   stage.animate(dt=>{
     if(paused||failed)return;
     navigation.step(dt);for(const e of objects.values())e.step?.(dt);
+    room.stepWeather(dt);
     if(editing&&preview&&!marker.group.visible&&!sandTool)paintMarker();
     sandTool?.step(dt);
   });
@@ -349,6 +350,7 @@ export function mountStudioRoom(container,options){
   else if(editing&&!furnitureEdit)focusPreview();
   else if(!editing&&state.activeTankId)navigation.aim(fixtures.get(state.activeTankId),state.activeTankId,false);
   const controls={setState(next){state=next;sync();},
+    setClimate(climate){stage.setClimate?.(climate);room.setClimate(climate);stage.invalidate();},
     setPreview(next){
       if(!active||failed)return;
       const old=preview;preview=next;
