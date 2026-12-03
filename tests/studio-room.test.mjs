@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameStore} from '../src/game.js';
-import {roomPlacementIssue,roomSuggestedPoint,ROOM_WIDTH,ROOM_DEPTH} from '../src/studio-room-layout.js';
-import {studioStands,standSupportsTank} from '../src/stand-specs.js';
+import {Box3,Vector3} from 'three';
+import {roomPlacementIssue,roomSuggestedPoint,roomFootprints,ROOM_WIDTH,ROOM_DEPTH} from '../src/studio-room-layout.js';
+import {studioStands,standDesigns,standSupportsTank,tankBase} from '../src/stand-specs.js';
+import {modelStand} from '../src/stand-models.js';
 
 const now=()=>new Date('2026-12-02T04:00:00.000Z');
 const key='thuy-canh.habitat.v1';
@@ -17,7 +19,7 @@ const f=(x,z,rotation=0)=>({x,z,rotation});
 
 test('independent furniture purchases, floor placement, rotated support, detach and return to stock',async()=>{
   const cache=new Map(),g=store(cache);
-  assert.equal(studioStands.length,3);await g.buy('tank_long');assert.deepEqual(g.getState().inventory,{tank_long:1});
+  await g.buy('tank_long');assert.deepEqual(g.getState().inventory,{tank_long:1});
   await g.buy('stand_long');await assert.rejects(g.buy('stand_long'));await assert.rejects(g.buyStock('stand_cube',2));
   await place(g,'stand_long',f(.29,.31,Math.PI/2));
   assert.equal(g.getState().hasTank,false);assert.equal(g.getState().inventory.tank_long,1);
@@ -56,6 +58,41 @@ test('cross-model support follows the actual deck and is exclusive even for two 
   await move(g,'tank',f(.72,.25));
   await place(g,'tank_long',{...f(.4,.5),standId:'stand_bow'});
   assert.equal(g.getState().tanks.tank_long.standId,'stand_bow');
+});
+
+test('every tank has multiple stands and new mesh bounds agree with the placement footprints',()=>{
+  for(const id of Object.keys(roomFootprints).filter(id=>tankBase(id)))
+    assert.ok(studioStands.filter(s=>standSupportsTank(s.id,id)).length>=2,id);
+  assert.equal(standSupportsTank('stand_nano_post','tank'),false);
+  assert.equal(standSupportsTank('stand_matte94','tank_bow'),false);
+  assert.equal(standSupportsTank('stand_bow_walnut','tank_bow'),true);
+  assert.equal(standSupportsTank('stand_matte94','tank_clear120'),false);
+  assert.equal(standSupportsTank('stand_alloy124','tank_clear120'),true);
+  for(const [id,design] of Object.entries(standDesigns)){
+    const model=modelStand(design),shape=roomFootprints[id];
+    const box=new Box3().setFromObject(model,true);
+    const size=box.getSize(new Vector3()),centre=box.getCenter(new Vector3());
+    const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${id}: ${a} does not match ${b}`);
+    close(box.min.y,0);close(size.x,shape.width);close(size.y,shape.height);
+    close(size.z,shape.depth);close(centre.z,shape.offsetZ);
+    close(model.getObjectByName('TankSeat').position.y,box.max.y);
+    close(model.getObjectByName('ServiceShelf').position.y,design.shelfHeight/100);
+    assert.ok(model.children.filter(o=>o.isMesh).length<=6,id);
+  }
+});
+
+test('a full-size tank can switch between new supports and restores the matching stand from backup',async()=>{
+  const g=store(),id='tank_clear120',metal='stand_alloy124',wood='stand_walnut126';
+  for(const item of [metal,wood,'stand_slat96',id])await g.buy(item);
+  await place(g,metal,f(.26,.34,Math.PI/2));
+  await place(g,wood,f(.73,.40,-.4));
+  await place(g,'stand_slat96',f(.5,.79));
+  await assert.rejects(place(g,id,{...f(.5,.79),standId:'stand_slat96'}),/không vừa/);
+  await place(g,id,{...f(.26,.34),standId:metal});
+  await move(g,id,{...f(.73,.40),standId:wood});
+  const restored=store();await restored.importSave(g.exportSave());
+  assert.equal(restored.getState().tanks[id].standId,wood);
+  assert.equal(restored.getState().tanks[id].roomRotation,-.4);
 });
 
 test('tank storage retains open food, aquascape and equipment and selects the next displayed tank',async()=>{

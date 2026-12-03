@@ -42,6 +42,24 @@
 .studio #shop-grid .shop-copy>div {min-width:0;}
 .studio #shop-grid h2 {margin:0;font-size:15px;line-height:1.25;font-weight:620;letter-spacing:-.022em;}
 .studio #shop-grid .price {display:block;margin-top:4px;color:#adc4d2;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;}
+.studio #stand-fit-control {grid-column:1/-1;margin-bottom:12px;}
+.studio .stand-fit {
+  display:flex;align-items:center;gap:10px;color:var(--sea-muted,#adbecb);
+  max-width:100%;font-size:13px;
+}
+.studio .stand-fit span {flex:none;}
+.studio .stand-fit select {
+  appearance:none;-webkit-appearance:none;max-width:100%;min-width:0;width:max-content;
+  min-height:44px;padding:0 27px 0 10px;border-radius:14px;
+  background:linear-gradient(45deg,transparent 50%,#aec8d5 50%) right 14px center/5px 5px no-repeat,
+    linear-gradient(135deg,#aec8d5 50%,transparent 50%) right 9px center/5px 5px no-repeat,#d8efff0c;
+  color:var(--sea-ink,#edf7fc);border:1px solid #d9f6ff31;font:inherit;text-overflow:ellipsis;
+}
+.studio .visit-shop .stand-fit {padding:3px 12px 8px;}
+.studio .furniture-size {display:block;margin-top:3px;color:var(--sea-muted,#adbecb);font-size:12px;}
+.studio .stand-fit-details {color:var(--sea-muted,#adbecb);font-size:13px;}
+.studio .stand-fit-details summary {padding:10px 0;cursor:pointer;}
+.studio .stand-fit-details ul {margin:0 0 8px;padding-inline-start:22px;line-height:1.65;}
 .studio .studio-add {flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--sea-aqua,#a0e8ea);background:#bcecff12;border:1px solid #ccefff25;}
 .studio #shop-grid .empty-fish {grid-column:1/-1;}
 .studio .studio-care-body {

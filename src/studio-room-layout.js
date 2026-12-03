@@ -1,4 +1,4 @@
-import {standsByTank,standSupportsTank} from './stand-specs.js';
+import {standDesigns,standsByTank,standSupportsTank} from './stand-specs.js';
 import {tankVariants} from './tank-variants.js';
 export {standSupportsTank} from './stand-specs.js';
 
@@ -10,6 +10,8 @@ const sizes={
   tank_bow:[.835,.495,.045,.481],stand_bow:[.854,.514,.045,.49]
 };
 for(const tank of tankVariants)sizes[tank.id]=[tank.width/100,tank.depth/100,0,tank.height/100];
+for(const [id,{width,depth,height,bow}] of Object.entries(standDesigns))
+  sizes[id]=[width/100,(depth+bow)/100,bow/200,height/100];
 export const roomFootprints=Object.freeze(Object.fromEntries(Object.entries(sizes).map(
   ([id,[width,depth,offsetZ,height]])=>[id,Object.freeze({width,depth,offsetZ,height})]
 )));
@@ -55,7 +57,7 @@ export function roomPlacementIssue(state,id,point){
   if(!isTank(id)&&point.standId!=null)return 'Kệ cần đặt trên sàn phòng.';
   if(!isTank(id)&&tankOnStand(state,id))return 'Dời hồ khỏi mặt kệ trước khi di chuyển kệ.';
   if(point.standId!=null){
-    if(!standSupportsTank(point.standId,id))return 'Mặt kệ này không vừa đáy hồ.';
+    if(!standSupportsTank(point.standId,id))return 'Kệ không vừa đáy hồ hoặc không đủ tải khi hồ đầy.';
     if(!ownedStand(state,point.standId))return 'Hãy đặt kệ vào phòng trước.';
     const onTop=tankOnStand(state,point.standId);
     return onTop&&onTop.id!==id?'Mặt kệ đang có hồ.':'';

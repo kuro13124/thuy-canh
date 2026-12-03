@@ -16,7 +16,8 @@ import { isLivebearer } from './breeding.js';
 import { femaleGeometry, husbandryDecor } from './aquarium-husbandry.js';
 import { gardenAnimals, gardenCorners } from './garden-visuals.js';
 import { standItem, fitTankStand, photoTankBox, photoFloorPoint, photoRimPoint, photoTrim } from './tank-stands.js';
-import { tankSetImage } from './stand-specs.js';
+import { standDesigns,tankSetImage } from './stand-specs.js';
+import {modelStand} from './stand-models.js';
 import { studioRoomScene, photoRoom } from './studio-room-scene.js';
 import { finishStand,roomDaylight } from './studio-room-materials.js';
 import { ROOM_WIDTH,ROOM_DEPTH } from './studio-room-layout.js';
@@ -131,8 +132,10 @@ function lease(item,sex) {
   let e=cache.get(key);
   if(!e) {
     e={refs:0,template:null,timer:0};
-    e.ready=loader.loadAsync(asset('fresh/models/'+(item.modelId??item.id)+'.glb'))
-      .then(gltf=>{e.template=prepareTemplate(gltf.scene,item,sex);return e.template;});
+    const input=Object.hasOwn(standDesigns,item.id)
+      ? Promise.resolve().then(()=>modelStand(standDesigns[item.id]))
+      : loader.loadAsync(asset('fresh/models/'+(item.modelId??item.id)+'.glb')).then(gltf=>gltf.scene);
+    e.ready=input.then(scene=>{e.template=prepareTemplate(scene,item,sex);return e.template;});
     e.ready.catch(()=>{if(cache.get(key)===e)cache.delete(key);});
     cache.set(key,e);
   }

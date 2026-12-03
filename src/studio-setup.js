@@ -114,7 +114,7 @@ function viewportMarkup(item,header,stock,fields,commitButton,handPour){
 function supportChoices(state,item){
   return '<option value="">Sàn phòng</option>'+Object.values(state.stands||{}).map(stand=>{
     const occupant=tankOnStand(state,stand.id);
-    const reason=occupant&&occupant.id!==item.id?'đã có hồ':!standSupportsTank(stand.id,item.id)?'mặt kệ quá nhỏ':'';
+    const reason=occupant&&occupant.id!==item.id?'đã có hồ':!standSupportsTank(stand.id,item.id)?'không vừa hoặc quá tải':'';
     return `<option value="${stand.id}" ${reason?'disabled':''}>${studioItem(stand.id).name}${reason?' · '+reason:''}</option>`;
   }).join('');
 }

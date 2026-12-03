@@ -9,7 +9,7 @@ import {roomPresentation} from './room-presentation.js';
 import {game as savingsGame,createGameStore,catalog,limits} from './game.js';
 import {studioFrame,studioOverview,studioScene,studioRoutes,studioCareShell,roomStatus,roomAction} from './studio-interface.js';
 import {roomStockSheet} from './studio-room-stock.js';
-import {standsByTank,tankSetImage,studioStands,studioStandsById} from './stand-specs.js';
+import {standsByTank,tankSetImage,studioStands,studioStandsById,standDeck,tankBase,standSupportsTank} from './stand-specs.js';
 import {createSetupController,setupPage,installedItems} from './studio-setup.js';
 import {schoolTarget,socialProfile} from './fish-care.js';
 import {communityPlan,communityAdvice} from './community-plan.js';
@@ -59,8 +59,10 @@ function chooseRoomZoom(value){
 }
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
 let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false;
+let standFitTank='',roomStandFitTank='';
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
 const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog.filter(item=>!item.studioOnly);
+const catalogTanks=merchandise.filter(item=>item.kind==='tank');
 const groupNames={...baseGroups,stand:'Kệ đỡ',substrate:'Nền cát',rock:'Đá trang trí',supply:'Vật tư'};
 const socialNote=id=>{
   const p=socialProfile(id);
@@ -481,10 +483,12 @@ function openRoomStock(){
 }
 function openRoomShop(){
   shoppingInRoom=true;
-  const groups=[['furniture','Kệ & hồ'],['hardscape','Đá & cát'],['plant','Cây'],['filter','Lọc'],['media','Matrix'],['lamp','Đèn'],['supply','Vật tư'],['fish','Cá'],['food','Thức ăn']];
+  const groups=[['furniture','Kệ & hồ'],['stand','Kệ'],['hardscape','Đá & cát'],['plant','Cây'],['filter','Lọc'],['media','Matrix'],['lamp','Đèn'],['supply','Vật tư'],['fish','Cá'],['food','Thức ăn']];
   const matches=item=>roomShopFilter==='furniture'?['tank','stand'].includes(item.kind):roomShopFilter==='hardscape'?['rock','substrate'].includes(item.kind):roomShopFilter==='food'?item.action==='buyFood':item.kind===roomShopFilter&&item.action!=='buyFood';
+  const stock=merchandise.filter(item=>matches(item)&&(roomShopFilter!=='stand'||!roomStandFitTank||standSupportsTank(item.id,roomStandFitTank)));
   modal('room-shop',`<div class="visit-shop-head"><button class="small-button" data-act="studio-back-stock" aria-label="Về kho đồ">${icon('ArrowLeft',16)} Kho đồ</button><h2 id="dialog-title">Cửa hàng</h2></div>
-    ${pills(groups,roomShopFilter,'studio-shop-tab')}<div class="visit-shop-grid">${merchandise.filter(matches).map(roomShopRow).join('')}</div>`,'immersive-stock-drawer visit-shop');
+    ${pills(groups,roomShopFilter,'studio-shop-tab')}${roomShopFilter==='stand'?standFitPicker('room-stand-fit',roomStandFitTank):''}
+    <div class="visit-shop-grid">${stock.map(roomShopRow).join('')}</div>`,'immersive-stock-drawer visit-shop');
 }
 function renderStudioInventory(){
   $('#main').innerHTML=setupPage(state,tankPicker(),img,inventoryTab);
@@ -528,9 +532,9 @@ const setup=createSetupController({game,getState:()=>state,modal,dialog,showToas
   }
   if(dialog.open)dialog.close();
 }});
-function shopCategory(category){
+function shopCategory(category,fitTank=''){
   if(dialog.open)dialog.close();
-  storeFilter=category;shopQuery='';
+  storeFilter=category;shopQuery='';standFitTank=fitTank;
   if(route==='cua-hang')renderShop();else location.hash='cua-hang';
 }
 const hasSupplyIcon=item=>item.kind==='supply'&&(item.action!=='buyFood'||item.diet);
@@ -595,17 +599,29 @@ function studioShopAction(item){
   return {action,label:fitted?'Đã đặt':action==='studio-setup'?'Đặt vào phòng':'Mua vào kho',symbol:fitted?'Check':action==='studio-setup'?'Layers':'Plus'};
 }
 const studioPrice=item=>money(item.price)+(item.kind==='substrate'?' / bịch 1 kg':'');
+const footprintLabel=({width,depth,bow=0})=>`${num(width)} × ${num(depth+bow)} cm`;
+function standFitPicker(id,selected){
+  return `<label class="stand-fit"><span>Kệ vừa hồ</span><select id="${id}"><option value="">Tất cả kích thước</option>
+    ${catalogTanks.map(({id,name})=>`<option value="${id}"${id===selected?' selected':''}>${name} · ${footprintLabel(tankBase(id))}</option>`).join('')}
+    </select></label>`;
+}
+function furnitureSize(item){
+  const spec=item.kind==='stand'?standDeck(item.id):item.kind==='tank'?tankBase(item.id):null;
+  return spec?footprintLabel(spec):'';
+}
 function roomShopRow(item){
   const {action,label,symbol}=studioShopAction(item);
   const art=hasSupplyIcon(item)?icon(item.icon,23):`<img src="${img(item.id)}" alt="" loading="lazy">`;
-  return `<article class="visit-catalog-row"><button class="visit-shop-details" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${art}<span><b>${item.name}</b><small>${studioPrice(item)}</small></span></button>
+  const size=furnitureSize(item);
+  return `<article class="visit-catalog-row"><button class="visit-shop-details" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${art}<span><b>${item.name}</b><small>${size?size+' · ':''}${studioPrice(item)}</small></span></button>
     <button class="visit-shop-add" data-act="${action}" data-id="${item.id}" aria-label="${label} · ${item.name}" title="${label}">${icon(symbol,18)}</button></article>`;
 }
 function shopCard(item) {
   if(studio){
     const {action,label,symbol}=studioShopAction(item);
+    const size=furnitureSize(item);
     return `<article class="shop-card item-${item.kind} ${item.color}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name}">${hasSupplyIcon(item)?supplyArt(item):`<img loading="lazy" decoding="async" src="${img(item.id)}" alt="">`}</button>
-      <div class="shop-copy"><div><h2>${item.name}</h2><b class="price">${studioPrice(item)}</b></div><button class="studio-add" data-act="${action}" data-id="${item.id}" title="${label}" aria-label="${label} · ${item.name}">${icon(symbol,18)}</button></div></article>`;
+      <div class="shop-copy"><div><h2>${item.name}</h2>${size?`<small class="furniture-size">${size}</small>`:''}<b class="price">${studioPrice(item)}</b></div><button class="studio-add" data-act="${action}" data-id="${item.id}" title="${label}" aria-label="${label} · ${item.name}">${icon(symbol,18)}</button></div></article>`;
   }
   const owned=ownership(item);
   return `<article class="shop-card ${item.color} item-${item.kind}"><button class="shop-art model-art" data-act="inspect" data-id="${item.id}" aria-label="Xem ${item.name} 360°"><span class="kind-tag">${groupNames[item.kind]}</span><span class="view-model" aria-hidden="true">${icon('Orbit',16)}</span><img loading="lazy" decoding="async" src="${img(item.id)}" alt=""></button>
@@ -617,17 +633,21 @@ function searchKey(s) {
 function renderShopGrid() {
   const query=searchKey(shopQuery);
   const matches=item=>storeFilter==='all'||(storeFilter==='furniture'?['tank','stand'].includes(item.kind):storeFilter==='food'?item.action==='buyFood':storeFilter==='hardscape'?['rock','substrate'].includes(item.kind):storeFilter==='supply'?item.kind==='supply'&&item.action!=='buyFood':item.kind===storeFilter);
-  const found=merchandise.filter(item=>matches(item)&&searchKey(`${item.name} ${item.latin||''} ${item.id}`).includes(query));
+  const fit=$('#stand-fit-control');if(fit)fit.hidden=storeFilter!=='stand';
+  const found=merchandise.filter(item=>matches(item)&&
+    (storeFilter!=='stand'||!standFitTank||standSupportsTank(item.id,standFitTank))&&
+    searchKey(`${item.name} ${item.latin||''} ${item.id}`).includes(query));
   $('#shop-grid').innerHTML=found.map(shopCard).join('')||'<p class="empty-fish">Chưa tìm thấy vật phẩm phù hợp.</p>';
 }
 function renderShop() {
-  const groups=[['all','Tất cả'],['tank','Hồ · 3'],['fish','Cá · '+Object.keys(species).length],['plant','Cây · 10'],['lamp','Đèn · 3'],['filter','Lọc · 5'],['media','Matrix']];
+  const groups=[['all','Tất cả'],['tank','Hồ · '+catalogTanks.length],['fish','Cá · '+Object.keys(species).length],['plant','Cây · 10'],['lamp','Đèn · 3'],['filter','Lọc · 5'],['media','Matrix']];
   if(studio){
-    groups.splice(1,0,['furniture','Đồ phòng']);groups.splice(3,0,['stand','Kệ · 3'],['food','Thức ăn']);
+    groups.splice(1,0,['furniture','Đồ phòng']);groups.splice(3,0,['stand','Kệ · '+studioStands.length],['food','Thức ăn']);
     groups.push(['hardscape','Đá & cát'],['supply','Vật tư']);
     $('#main').innerHTML=`<div class="studio-title"><h1>Cửa hàng</h1><span id="catalog-room-picker">${tankPicker()}</span></div>
-      <div class="catalog-tools"><label class="studio-search">${icon('Search',18)}<input id="shop-search" type="search" placeholder="Tìm cá, cây, thiết bị" aria-label="Tìm trong cửa hàng" value="${esc(shopQuery)}"></label>
+      <div class="catalog-tools"><label class="studio-search">${icon('Search',18)}<input id="shop-search" type="search" placeholder="Tìm trong cửa hàng" aria-label="Tìm trong cửa hàng" value="${esc(shopQuery)}"></label>
       <label class="catalog-filter">${icon('SlidersHorizontal',17)}<select id="studio-category" aria-label="Danh mục cửa hàng">${groups.map(([id,name])=>`<option value="${id}"${id===storeFilter?' selected':''}>${name}</option>`).join('')}</select>${icon('ChevronRight',13)}</label></div>
+      <div id="stand-fit-control">${standFitPicker('studio-stand-fit',standFitTank)}</div>
       <div id="shop-grid" class="shop-grid"></div>`;
     renderShopGrid();return;
   }
@@ -890,7 +910,7 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
   const viewWater=sampleTank?ecologyView(sampleTank).water:state.ecology?.water;
   const isFitted=(sampleTank?sampleTank.filterId:state.filterId)===id;
   const flowPercent=isFitted?(viewWater?.flowPercent??100):100;
-  const subtitle=item.kind==='lamp'?`${item.watts} W · ${num(item.kelvin)} K`:item.kind==='substrate'?'Bịch 1 kg':item.latin||(item.action==='buyFood'?'Thức ăn cá':groupNames[item.kind]);
+  const subtitle=item.kind==='lamp'?`${item.watts} W · ${num(item.kelvin)} K`:item.kind==='substrate'?'Bịch 1 kg':(studio&&furnitureSize(item))||item.latin||(item.action==='buyFood'?'Thức ăn cá':groupNames[item.kind]);
   const sourceBreeding=sampleTank?ecologyView(sampleTank).breeding:state.ecology?.breeding;
   const groupSex=sourceBreeding?.adults?.find(a=>a.speciesId===id);
   const sex=chosenSex||$('#buy-sex')?.value||(groupSex?.female&&!groupSex.male?'female':'male');
@@ -904,12 +924,25 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
   const fittings=item.kind==='filter'?`<div class="matrix-spec"><span>${demonstrate?'Xem thử':'Ngăn lọc'} · ${demonstrate?1:matrix} / ${item.mediaSlots} phần Matrix</span>${matrix?'':`<button class="small-button" data-act="preview-matrix" data-id="${id}" data-value="${demonstrate?'0':'1'}">${demonstrate?'Xem ngăn trống':'Xem thử có Matrix'}</button>`}${addMedia}</div><p class="water-hint">${waterRoute[id]}</p><div id="specimen-pump" data-running="${Math.max(1,flowPercent||100)}">${specimenFlowButton(flowPercent)}</div>`:'';
   modal('inspect',`<div class="viewer-stage ${item.color}"><div id="specimen"></div>${studio?'':`<span class="model-tag">${icon('Box',14)} MÔ HÌNH 3D</span>`}<span class="viewer-hint">${icon('Hand',14)} Kéo để xoay 360°</span></div>
     <div class="viewer-details"><div class="viewer-title-row"><div><h2 id="dialog-title">${item.name}</h2><em>${subtitle}</em></div><span class="qty">${label}</span></div><p>${item.description}</p>${sexSelect(id,sex,'inspect-sex')}${socialNote(id)}${fittings}${samples[sampleId]?`<button class="inline-action back-to-sample" data-act="sample" data-id="${sampleId}">‹ Về hồ mẫu</button>`:''}
-    ${item.kind==='lamp'?`<button class="small-button try-lamp" data-act="try-lamp" data-id="${id}">Thử đèn trên hồ mẫu</button>`:''}
+    ${item.kind==='lamp'?`<button class="small-button try-lamp" data-act="try-lamp" data-id="${id}">Thử đèn trên hồ mẫu</button>`:''}${standFitDetails(item)}
     ${placeAction}<div class="spec-controls">${group.length>1?`<div class="spec-page"><button class="small-button" aria-label="Mẫu trước" data-act="inspect" data-id="${neighbor(-1)}">‹</button><span>${n+1} / ${group.length}</span><button class="small-button" aria-label="Mẫu kế" data-act="inspect" data-id="${neighbor(1)}">›</button></div>`:'<span></span>'}
     <button class="small-button" data-act="${owned&&(!studio||['tank','stand'].includes(item.kind))?'close':'buy'}" data-id="${id}">${owned&&(!studio||['tank','stand'].includes(item.kind))?'Đóng':`Mua · ${money(item.price)}`}</button></div></div>`,'viewer-modal');
   dialog.dataset.backTo=sampleId||'';dialog.dataset.inspected=id;
   viewer=mountItemViewer($('#specimen'),item,{matrixCount:demonstrate?1:matrix,flowPercent,sex,withStand:!studio});
   if(item.kind==='filter')previewWaterSound(id,flowPercent);
+}
+function standFitDetails(item){
+  if(!studio)return '';
+  if(item.kind==='tank'){
+    const count=studioStands.filter(stand=>standSupportsTank(stand.id,item.id)).length;
+    return `<button class="small-button" data-act="studio-fitting-stands" data-id="${item.id}">Tìm kệ vừa hồ · ${count} mẫu</button>`;
+  }
+  if(item.kind!=='stand')return '';
+  const deck=standDeck(item.id);
+  const matching=catalogTanks.filter(tank=>standSupportsTank(item.id,tank.id));
+  return `${deck.height?`<p class="furniture-size">Cao ${deck.height} cm · Tải mô phỏng ${deck.maxLoad} kg</p>`:''}
+    <details class="stand-fit-details"><summary>Hồ phù hợp · ${matching.length} mẫu</summary>
+    <ul>${matching.map(({name})=>`<li>${name}</li>`).join('')}</ul></details>`;
 }
 function fishPurchaseNote(item) {
   if(item.kind!=='fish'||!state.hasTank)return '';
@@ -1190,6 +1223,11 @@ document.addEventListener('click',async e=>{
     if(act==='studio-inventory-tab'){inventoryTab=id;if(modalKind==='room-stock')openRoomStock();else renderStudioInventory();}
     if(act==='studio-tank-shop')shopCategory('tank');
     if(act==='studio-stand-shop')shopCategory('stand');
+    if(act==='studio-fitting-stands'){
+      if(shoppingInRoom){roomStandFitTank=id;roomShopFilter='stand';openRoomShop();}
+      else shopCategory('stand',id);
+      return;
+    }
     if(act==='studio-furniture-shop')shopCategory('furniture');
     if(act==='studio-fish-shop')shopCategory('fish');
     if(act==='studio-food-shop')shopCategory('food');
@@ -1341,6 +1379,10 @@ document.addEventListener('change',e=>{
     return;
   }
   if(studio&&e.target.id==='studio-category'){storeFilter=e.target.value;renderShopGrid();return;}
+  if(e.target.id==='studio-stand-fit'){standFitTank=e.target.value;renderShopGrid();return;}
+  if(e.target.id==='room-stand-fit'){
+    roomStandFitTank=e.target.value;openRoomShop();$('#room-stand-fit')?.focus({preventScroll:true});return;
+  }
   if(e.target.id==='buy-quarantine'){renderBuyDialog(dialog.dataset.id,false);return;}
   if(e.target.matches('[data-lamp-equip]')){perform(()=>handleLampControl(e.target));return;}
   if(e.target.id==='habitat-demo'){

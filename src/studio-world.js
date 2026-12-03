@@ -7,13 +7,13 @@ import {bedCoordinates} from './studio-hardscape.js';
 import {pickSandBed,sandPourTool} from './studio-sand-tool.js';
 import {studioRoomScene} from './studio-room-scene.js';
 import {studioItem} from './studio-inventory.js';
+import {standDeck} from './stand-specs.js';
 import {ROOM_WIDTH,ROOM_DEPTH,roomFootprints} from './studio-room-layout.js';
 import {firstPersonCamera,roomEyeHeight,localBounds,worldPoint,roomPoint,poseMatrix} from './studio-world-camera.js';
 import {furnitureLayout,tankVisualData} from './studio-world-preview.js';
 
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const clamp=THREE.MathUtils.clamp;
-const shelfHeights={stand_cube:.055,stand_long:.056,stand_bow:.064};
 const localPlane=new THREE.Plane(vec(0,1,0),0);
 const markerGreen=0x65edbb,markerRed=0xff775f;
 const dimensions=id=>roomFootprints[id];
@@ -110,8 +110,9 @@ export function mountStudioRoom(container,options){
         hideSurface(){},shadow:{hide(){}},animate(fn){entry.step=fn;},
         dispose(){layerRoot.removeFromParent();releaseStudioResources(layerRoot);}};
       const layer={stage:embedded,setInterior(bounds){entry.interior=bounds;},support(box){
-        const shape=fixtures.get(piece.id),base=shape.standId?dimensions(shape.standId):null;
-        return {box:box.clone(),beside:!base,shelf:vec(0,base?shelfHeights[shape.standId]-base.height:0,0)};
+        const shape=fixtures.get(piece.id),base=standDeck(shape.standId);
+        const shelfY=base?base.shelfHeight/100-dimensions(shape.standId).height:0;
+        return {box:box.clone(),beside:!base,shelf:vec(0,shelfY,0)};
       }};
       const data=tankVisualData(actualTank,editing,preview);
       entry.source=actualTank;entry.supportId=piece.standId;
