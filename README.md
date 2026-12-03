@@ -2,9 +2,11 @@
 
 Thủy Cảnh là game sắp đặt phòng nuôi cá nước ngọt trên điện thoại. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
-- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.0/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
+- **Android** · Cài [ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.1/ThuyCanh.apk). Bản cài chứa sẵn mô hình và chơi được khi tắt mạng.
 - **iPhone hoặc trình duyệt** · Mở [Thủy Cảnh](https://kuro13124.github.io/thuy-canh/). Trên iPhone, dùng Safari và chọn **Chia sẻ → Thêm vào Màn hình chính** để đặt biểu tượng game. Nếu đã có hồ ở bản Wi-Fi, dùng **Xuất bản lưu** ở bản cũ và **Nhập bản lưu** ở địa chỉ mới để chuyển hồ.
-- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.0/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+- **Máy tính** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v1.4.1/ThuyCanh.html) rồi mở tệp để chơi trực tiếp.
+
+**Đồ họa trong bản 1.4.1.** Phòng, màn bố trí và khung xem cá 360° tận dụng mật độ điểm ảnh của điện thoại. Khi máy vẽ nhiều khung hình liên tiếp quá chậm, game tự hạ độ phân giải và tăng lại khi ổn định. Vân gỗ sàn và kệ lấy từ ảnh quét có độ phân giải cao hơn. [So sánh cùng góc nhìn ở bản 1.4.0 và 1.4.1](./art/thuy-canh/do-net-1.4.1.png).
 
 **Chơi ngang trong bản 1.4.** Trên Android, nhấn **Vào phòng 3D** hoặc mở một món để bố trí trong không gian 3D. Game chuyển sang màn hình ngang và trả về hướng của điện thoại khi thoát. Trên iPhone, xoay máy ngang và tắt khóa hướng dọc nếu cần. Kho đồ và bảng đặt món nằm bên phải, cần di chuyển nằm bên trái. Trong cửa hàng, dùng ô tìm kiếm hoặc nút danh mục để tìm đồ.
 

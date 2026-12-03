@@ -28,6 +28,7 @@ function scanTexture(url,srgb){
   }
   const texture=new THREE.Texture();
   texture.source=image.source;texture.flipY=false;
+  texture.anisotropy=srgb?4:2;
   if(srgb)texture.colorSpace=THREE.SRGBColorSpace;
   if(image.source.data)texture.needsUpdate=true;
   else image.ready.then(()=>{texture.needsUpdate=true;},()=>{images.delete(url);});
@@ -36,7 +37,7 @@ function scanTexture(url,srgb){
 export function sandMaterial(){
   const map=scanTexture(sandColor,true),normalMap=scanTexture(sandNormal,false);
   for(const texture of [map,normalMap]){
-    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.anisotropy=2;
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   }
   return new THREE.MeshStandardMaterial({map,normalMap,normalScale:new THREE.Vector2(.64,.64),
     color:0xffffff,roughness:.96,side:THREE.DoubleSide});

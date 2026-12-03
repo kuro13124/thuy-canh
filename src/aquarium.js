@@ -20,6 +20,7 @@ import { studioRoomScene, photoRoom } from './studio-room-scene.js';
 import { finishStand,roomDaylight } from './studio-room-materials.js';
 import { ROOM_WIDTH,ROOM_DEPTH } from './studio-room-layout.js';
 import {hardscapeIds,makeRock,sandSpecimen,sandMaterial,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
+import {renderResolution} from './render-resolution.js';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = THREE.MathUtils.clamp;
@@ -64,6 +65,10 @@ function prepareTemplate(scene,item,sex) {
     }
     scene.traverse(obj=>{
       if(!obj.isMesh) return;
+      // Broad mip levels otherwise erase fin rays and leaf veins when viewed
+      // along the surface. Set this on the shared maps before the first upload.
+      if(obj.material.map)obj.material.map.anisotropy=4;
+      if(obj.material.normalMap)obj.material.normalMap.anisotropy=2;
       const geometry=obj.geometry.clone();
       geometry.applyMatrix4(transform.clone().multiply(obj.matrixWorld));
       const membrane=item.kind==='fish'&&obj.material.name.includes('RayMembrane');
@@ -286,7 +291,9 @@ function contactShadow(scene) {
 
 function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMode=false,firstPerson=false) {
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));
+  const gl=renderer.getContext();
+  const resolution=renderResolution(Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+    ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)));
   renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
   const canvas=renderer.domElement;canvas.setAttribute('aria-label',description);
@@ -361,16 +368,21 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
     camera.near=Math.max(.00015,span*(roomMode?.0055:.0009));camera.far=Math.max(10,distance*15);camera.updateProjectionMatrix();
     controls.update(0);orbitChanged();
   }
+  let width=0,height=0,density=0;
   function resize(){
     const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+    const dpr=window.devicePixelRatio||1;
+    if(w===width&&h===height&&dpr===density)return;
+    width=w;height=h;density=dpr;
+    renderer.setDrawingBufferSize(w,h,resolution.resize(w,h,dpr));
     camera.aspect=w/h;camera.updateProjectionMatrix();
-    if(canvas.width!==Math.floor(w*renderer.getPixelRatio())||canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
     if(box)frameModel(box,direction,false,swimCentre);
     invalidate();
   }
   const sizes=new ResizeObserver(resize);sizes.observe(host);resize();
+  window.addEventListener('resize',resize);
   function visibilityChanged(){
-    if(document.hidden||!visible){cancelAnimationFrame(frame);frame=0;last=0;}
+    if(document.hidden||!visible){cancelAnimationFrame(frame);frame=0;last=0;resolution.resetTiming();}
     else invalidate();
   }
   const visibility=new IntersectionObserver(entries=>{visible=entries.at(-1)?.isIntersecting??true;visibilityChanged();});visibility.observe(host);
@@ -381,6 +393,10 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
     // Respond on the next display refresh during a touch edit. Idle animation
     // retains its normal cadence and paused or hidden views request no frames.
     if(last&&now-last<24&&!(firstPerson&&dirty)){scheduleFrame();return;}
+    if(!suspended&&last&&width&&height){
+      const ratio=resolution.sample(now-last);
+      if(ratio!==renderer.getPixelRatio())renderer.setDrawingBufferSize(width,height,ratio);
+    }
     const dt=last?Math.min(.09,(now-last)/1000):.025;last=now;
     dirty=false;draw(dt);if(!firstPerson)controls.update(dt);
     if(renderer.shadowMap.enabled&&now-lastShadow>104){renderer.shadowMap.needsUpdate=true;lastShadow=now;}
@@ -394,13 +410,14 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   return {scene,camera,canvas,controls,shadow,frameModel,invalidate,setSurface,resize,
     hideSurface(){if(floor)floor.visible=false;},animate(fn){draw=fn;},
     setPaused(value){
-      suspended=Boolean(value);last=0;
+      suspended=Boolean(value);last=0;resolution.resetTiming();
       if(!suspended)invalidate();
       else if(!dirty){cancelAnimationFrame(frame);frame=0;}
     },
     zoom(delta){const off=camera.position.clone().sub(controls.target);off.setLength(clamp(off.length()*(delta>0?.83:1/.83),controls.minDistance,controls.maxDistance));camera.position.copy(controls.target).add(off);controls.update(0);},
     reset(){if(box){controls.enableDamping=false;controls.update(0);frameModel(box,direction,true,swimCentre);controls.enableDamping=true;}},
     dispose(){if(closed)return;closed=true;cancelAnimationFrame(frame);sizes.disconnect();visibility.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);controls.removeEventListener('change',orbitChanged);controls.dispose();
+      window.removeEventListener('resize',resize);
       if(viewer)motionSetting().removeEventListener('change',updateMotion);
       canvas.removeEventListener('webglcontextlost',lost);scene.environment=null;env.dispose();sun.shadow.dispose();releaseResources(scene);renderer.dispose();
       if(!renderer.getContext().isContextLost())renderer.forceContextLoss();canvas.remove();}

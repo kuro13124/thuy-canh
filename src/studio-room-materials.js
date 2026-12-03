@@ -27,7 +27,10 @@ function tiled(url,color=true){
 export function roomTextures(){
   const outdoors=tiled(garden);
   outdoors.wrapS=outdoors.wrapT=ClampToEdgeWrapping;
-  return {floor:tiled(floor),finish:tiled(floorFinish,false),plaster:tiled(plaster),wood:tiled(oak),outdoors};
+  const boards=tiled(floor);
+  // Long footprints at a grazing angle blur across the grain on distant planks.
+  boards.anisotropy=8;
+  return {floor:boards,finish:tiled(floorFinish,false),plaster:tiled(plaster),wood:tiled(oak),outdoors};
 }
 
 export function finishStand(material){
