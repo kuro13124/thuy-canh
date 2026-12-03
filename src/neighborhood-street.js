@@ -6,7 +6,8 @@ import homeFront from './assets/town/home.webp';
 import packingWall from './assets/town/packing-wall.webp';
 import aquariumBacks from './assets/town/aquarium-backs.webp';
 import {architecturalFinishes} from './neighborhood-finishes.js';
-import {shopFront,bayWidth,shelfX} from './neighborhood-layout.js';
+import {shopFront,bayWidth,shopHalfWidth,bayPoint,bayShelfBase,shelfStep,counter,sectionColors} from './neighborhood-layout.js';
+import {shopOwner} from './neighborhood-owner.js';
 
 // Architecture and planting share geometry. The stone grain is projected in
 // metres so the aggregate stays the same size on a curb and on the roadway.
@@ -152,7 +153,7 @@ export function streetArchitecture(root,layout){
   for(let i=0;i<6;i++)box(.84,-.056,7.23+i*.57,1.57,.005,.24,0xd4cec0);
   for(const x of [-35,-28,-21,-14,-7,7,14,21,28,35]){
     facade(x,2.95,4.9,3.0+random()*.65,1,x%2?0xc5bda4:0xc5a692);
-    facade(x,15.05,4.75,3.05+random()*.62,-1,x%2?0xabc0af:0xd6c4af);
+    facade(x+Math.sign(x)*1.08,15.05,4.75,3.05+random()*.62,-1,x%2?0xabc0af:0xd6c4af);
     tree(x+2.35,5.87,3.7+random()*.9);tree(x-2.45,11.98,3.55);
   }
   for(const x of [-18,-9,0,9,18]){
@@ -211,13 +212,15 @@ export function streetArchitecture(root,layout){
   sign('NHÀ SỐ 12',-.71,.32,5.824,1.06,.23,0);
 
   const depth=layout.back-shopFront,mid=shopFront+depth/2;
-  clad(finishes.terrazzo,0,-.091,mid,6.64,.18,depth);
-  for(const x of [-3.25,3.25])clad(finishes.stucco,x,1.56,mid,.17,3.12,depth,0xe5ded2);
-  box(0,1.56,layout.back,6.65,3.12,.15,0xc9c5b4);
-  box(0,3.17,mid,6.8,.17,depth+.24,0xb0b6a8);
+  clad(finishes.terrazzo,0,-.091,mid,shopHalfWidth*2,.18,depth);
+  for(const x of [-shopHalfWidth,shopHalfWidth])clad(finishes.stucco,x,1.56,mid,.17,3.12,depth,0xe5ded2);
+  box(0,1.56,layout.back,shopHalfWidth*2+.17,3.12,.15,0xc9c5b4);
+  box(0,3.17,mid,shopHalfWidth*2+.19,.17,depth+.24,0xb0b6a8);
 
 
   for(const side of [-1,1]){
+    clad(finishes.stucco,side*4.32,1.54,shopFront,2.12,3.08,.19,0xcbd0bb);
+    box(side*4.33,.53,shopFront-.11,2.12,1.06,.09,teal);
     box(side*2.32,.39,shopFront,1.96,.78,.14,teal);
     for(const x of [1.35,2.32,3.28])box(side*x,1.72,shopFront,.075,2.84,.104,teal);
     box(side*2.32,2.85,shopFront,2.0,.11,.13,teal);
@@ -260,8 +263,8 @@ export function streetArchitecture(root,layout){
   }
   sign('LỐI RA   ·   NHÀ SỐ 12',0,2.53,shopFront+.08,2.36,.28,0);
   const benchWall=new T.MeshStandardMaterial({map:photo(packingWall),roughness:.82,envMapIntensity:.45});
-  panel(benchWall,-1.35,1.74,layout.back-.092,3.48,2.30,Math.PI);
-  sign('THỦY CẢNH',1.84,1.94,layout.back-.09,1.77,.40,Math.PI);
+  panel(benchWall,counter.x,1.32,layout.back-.092,3.68,2.56,Math.PI);
+  sign('TÍNH TIỀN · HỒ & KỆ',counter.x,2.78,layout.back-.10,2.42,.27,Math.PI,sectionColors.checkout,'#fff4df');
   // Rolled shutter, folding pavement sign and a parked step-through scooter.
   add('round',0,2.80,shopFront+.11,.18,6.36,.18,0x909895,0,0,Math.PI/2,metal);
   for(const x of [-3.16,3.16])box(x,1.35,shopFront-.07,.043,2.7,.061,iron);
@@ -288,45 +291,71 @@ export function streetArchitecture(root,layout){
   add('leaf',bikeX+.36,1.12,bikeZ-.18,.12,.083,.04,0xb1beb6);
   box(bikeX-.69,.53,bikeZ,.06,.08,.18,0x995649);
   for(let z=shopFront+1.6;z<layout.back;z+=bayWidth){
-    box(0,3.04,z,1.0,.07,.23,iron);
-    box(0,2.99,z,.92,.027,.19,0xfff6d9,0,0,0,glow);
+    for(const aisle of [-2.72,2.18]){
+      box(aisle,3.04,z,1.0,.07,.23,iron);
+      box(aisle,2.99,z,.92,.027,.19,0xfff6d9,0,0,0,glow);
+    }
   }
   for(const bay of layout.bays){
-    const x=bay.side*(shelfX+.19);
-    const wet=bay.items.every(i=>i.kind==='fish'||i.kind==='plant');
-    for(const dy of [.39,1.09,1.79])box(x,dy,bay.z,.80,.068,bayWidth-.06,wet?0x3e4644:wood);
-    for(const dz of [-1.23,1.23])for(const dx of [-.36,.36])box(x+dx,1.03,bay.z+dz,.045,1.99,.047,iron);
-    box(x+bay.side*.36,1.04,bay.z,.055,1.38,2.46,0x314d49);
+    const {width,rows,columns,section}=bay,wet=section==='fish'||section==='plant';
+    const spacing=shelfStep(bay);
+    function rackBox(along,y,forward,w,h,d,color,material=surface){
+      const p=bayPoint(bay,along,forward);
+      box(p.x,y,p.z,w,h,d,color,0,bay.angle,0,material);
+    }
+    const top=bayShelfBase+spacing*rows;
+    for(let row=0;row<=rows;row++)
+      rackBox(0,bayShelfBase-.035+row*spacing,0,width-.05,.068,.80,wet?0x3e4644:wood);
+    for(const end of [-1,1])for(const face of [-1,1]){
+      rackBox(end*(width/2-.06),(top+.17)/2,face*.36,.044,top-.07,.046,iron);
+      rackBox(end*(width/2-.08),1.04,0,.028,1.24,.66,wet?0x4c5a58:0x766b5b);
+    }
+    rackBox(0,(bayShelfBase+top)/2,-.36,width-.12,rows*spacing,.055,0x3a4845);
     if(wet){
-      box(x,.21,bay.z,.76,.37,2.46,0x3b4140);
-      for(const dz of [-.81,0,.81]){
-        box(x-bay.side*.39,.20,bay.z+dz,.026,.31,.78,0x4c5350);
-        box(x-bay.side*.408,.28,bay.z+dz,.022,.018,.13,0xa7a597);
-        for(const dy of [.49,1.19]){
-          // Low air manifold, individual sponge filters and lit glass edges.
-          box(x+bay.side*.17,dy+.21,bay.z+dz+.28,.024,.38,.025,0x89b5b2);
-          add('round',x+bay.side*.17,dy+.07,bay.z+dz+.28,.109,.117,.109,0x303534);
-          box(x,dy+.41,bay.z+dz,.44,.006,.77,0x9bc4bd,0,0,0,water);
-          box(x-bay.side*.234,dy+.22,bay.z+dz+.388,.016,.43,.014,0xacccc6);
-          box(x-bay.side*.23,dy+.42,bay.z+dz,.019,.014,.775,0xcbe6dd);
-          box(x-bay.side*.12,dy+.54,bay.z+dz,.05,.021,.71,0xe1f8ec,0,0,0,glow);
+      rackBox(0,.21,0,width-.10,.37,.76,0x3b4140);
+      const cell=(width-.12)/columns;
+      for(let col=0;col<columns;col++){
+        const along=(col-(columns-1)/2)*cell;
+        rackBox(along,.20,.39,cell-.03,.31,.026,0x4c5350);
+        rackBox(along,.28,.409,.13,.018,.022,0xa7a597);
+        for(let row=0;row<rows;row++){
+          const y=bayShelfBase+.065+row*spacing;
+          if(section==='fish'){
+            rackBox(along-.25,y+.21,-.04,.025,.38,.024,0x89b5b2);
+            const filter=bayPoint(bay,along-.25,-.04);
+            add('round',filter.x,y+.07,filter.z,.109,.117,.109,0x303534);
+          }
+          rackBox(along,y+.41,0,cell-.05,.006,.44,0x9bc4bd,water);
+          rackBox(along-.385,y+.22,.234,.014,.43,.016,0xacccc6);
+          rackBox(along,y+.42,.23,cell-.05,.014,.019,0xcbe6dd);
+          rackBox(along,y+.54,.12,cell-.10,.021,.05,0xe1f8ec,glow);
         }
       }
-      box(x+bay.side*.21,1.82,bay.z,.045,.041,2.48,0x91a7ac);
     }
-    if(!layout.bays.some(previous=>previous.name===bay.name&&previous.side===bay.side&&previous.z<bay.z))
-      sign(bay.name,x-bay.side*.40,1.90,bay.z,1.50,.17,-bay.side*Math.PI/2,wet?'#36403e':'#5a4f3f');
+    const signPosition=bayPoint(bay,0,.418);
+    sign(bay.name,signPosition.x,top+.105,signPosition.z,width-.23,.17,bay.angle,sectionColors[section]);
   }
-  // Bagging counter and bench sit against the back wall, outside the aisle.
-  const rear=layout.back;
-  box(-1.93,.46,rear-.66,1.86,.90,.81,0x516159);box(-1.93,.93,rear-.66,1.98,.075,.92,paving);
-  box(-1.99,.98,rear-.64,.55,.035,.37,0x586963);
-  box(-2.0,1.11,rear-.42,.036,.26,.036,iron);box(-2.0,1.24,rear-.50,.036,.036,.18,iron);
-  for(let j=0;j<3;j++){
-    const x=.20+j*.61;
-    add('pot',x,.19,rear-.52,.43,.36,.43,j%2?0x5a888c:0xaa6651);
-    add('round',x,.372,rear-.52,.38,.008,.38,0x42595a);
+  const island=layout.bays.find(bay=>bay.section==='fish'&&bay.angle<0);
+  if(island){
+    const front=layout.bays.find(bay=>bay.section==='fish'&&bay.z===island.z&&bay.x>island.x);
+    if(front){
+      const x=(island.x+front.x)/2,z=island.z-island.width/2;
+      clad(finishes.oak,x,.82,z,.86,1.62,.048,0x9b8b77);
+      sign('CÁ NƯỚC NGỌT',x,1.47,z-.028,.76,.17,Math.PI,sectionColors.fish);
+    }
   }
+  // Countertop, card terminal and packing supplies in front of the owner.
+  const registerZ=layout.counterZ;
+  clad(finishes.oak,counter.x,.47,registerZ,counter.width-.10,.90,counter.depth,0xaa8c74);
+  clad(finishes.oak,counter.x,.94,registerZ,counter.width,.075,counter.depth+.06,0xc5aa87);
+  box(counter.x,.46,registerZ-.391,counter.width-.19,.62,.028,0x564961);
+  sign('QUẦY TÍNH TIỀN',counter.x,.58,registerZ-.409,1.61,.255,Math.PI,sectionColors.checkout,'#fff4df');
+  box(counter.x-.79,1.012,registerZ-.08,.41,.060,.29,iron);
+  box(counter.x-.79,1.147,registerZ-.08,.35,.224,.068,0x384346,.16);
+  box(counter.x-.79,1.150,registerZ-.123,.29,.174,.014,0x76a6a7,.16);
+  box(counter.x+.72,1.021,registerZ+.08,.34,.083,.27,0x8b9c91);
+  add('round',counter.x+.71,1.10,registerZ+.08,.13,.09,.13,0xe6d5ad);
+  const animateOwner=shopOwner(root,counter.x,registerZ+.67);
   for(const edge of [-1,1]){
     for(const z of [4,11,18])facade(edge*42,z,5.9,3.6,1,0xd7cbb7);
   }
@@ -335,7 +364,7 @@ export function streetArchitecture(root,layout){
     entries.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
     mesh.receiveShadow=true;mesh.castShadow=material!==glow&&material!==water;root.add(mesh);
   }
-  return {setClimate(view){
+  return {animateOwner,setClimate(view){
     const wet=view.rainy?1:0;
     finishes.asphalt.roughness=.91-wet*.48;finishes.pavers.roughness=.85-wet*.33;
     finishes.asphalt.color.setScalar(1-wet*.32);finishes.pavers.color.setScalar(1-wet*.18);

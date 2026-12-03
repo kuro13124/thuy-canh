@@ -84,6 +84,16 @@
 .studio .visit-shop .visit-shop-details span {display:grid;gap:3px;min-width:0}
 .studio .visit-shop .visit-shop-details b {font-size:15px;font-weight:630;line-height:1.23}
 .studio .visit-shop .visit-shop-details small {color:var(--stock-muted);font-size:12px}
+.studio dialog.neighborhood-counter .modal-shell {gap:8px}
+.studio .neighborhood-counter :is(.room-care-actions,.primary) {flex:none}
+.studio .counter-cart {list-style:none;padding:0 2px;margin:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.studio .counter-cart li {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--stock-line)}
+.studio .counter-cart small {display:block;color:var(--stock-muted)}
+.studio .counter-cart button {min-width:44px;min-height:44px}
+.studio .counter-empty {margin:2px 5px;color:var(--stock-muted);font-size:13px}
+.studio .neighborhood-counter .form-error:empty {display:none}
+.studio .visit-checkout:not([hidden]) {display:inline-flex;gap:7px;color:#fff;background:#4d3a59f0;border:1px solid #e5f7ff68}
+.studio .visit-checkout[hidden] {display:none}
 .studio :where(.room-stock-tabs,.room-stock-filters,.visit-shop .tabs)::-webkit-scrollbar {display:none}
 @media (orientation:landscape) {
   .studio dialog.immersive-stock-drawer {

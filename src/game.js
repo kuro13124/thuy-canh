@@ -739,8 +739,8 @@ export function createGameStore({
         activateOldTanks(events,date,id);
         state=projected.view();
       }
-      const entry=build(state);
-      events.push({ ...entry, id, at: date.toISOString(), day: vietnamDay(date) });
+      const entries=[].concat(build(state));
+      entries.forEach((entry,index)=>events.push({ ...entry,id:index===0?id:makeId(),at:date.toISOString(),day:vietnamDay(date) }));
       return projected.record();
     });
     publish(getState());
@@ -820,6 +820,22 @@ export function createGameStore({
       return change(requestId,state=>{
         if(!studio)throw new Error('Kho đồ chỉ dùng trong Thủy Cảnh.');
         return stockOrder(state,id,quantity);
+      });
+    },
+    buyStockCart(lines,requestId){
+      return change(requestId,state=>{
+        if(!studio)throw new Error('Kho đồ chỉ dùng trong Thủy Cảnh.');
+        if(!Array.isArray(lines)||!lines.length)throw new Error('Giỏ hàng đang trống.');
+        const ids=new Set();
+        let spent=state.spent;
+        return lines.map(({id,quantity})=>{
+          if(ids.has(id)||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Giỏ hàng không hợp lệ.');
+          ids.add(id);
+          const order=stockOrder(state,id,quantity);
+          spent+=order.amount;
+          if(!Number.isSafeInteger(spent))throw new Error('Tổng đơn vượt giới hạn lưu trữ của thiết bị.');
+          return order;
+        });
       });
     },
     placementIssue(id,tankId,options={},position){

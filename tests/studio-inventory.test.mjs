@@ -11,6 +11,19 @@ function setup(edition='studio',storage=new Map(),now=()=>new Date('2026-12-02T0
 }
 const drop=(game,id,tank='tank',point,options)=>game.placeFromInventory(id,tank,point,options);
 
+test('the register commits the complete cart once and leaves stock intact if any line fails',async()=>{
+  const game=setup();
+  await game.buyStock('tank',1);
+  const plants={id:'anubias',quantity:2},sand={id:'sand_pale_5kg',quantity:3};
+  await assert.rejects(game.buyStockCart([plants,{id:'tank',quantity:1}]));
+  assert.deepEqual(game.getState().inventory,{tank:1});
+  await game.buyStockCart([plants,sand],'receipt');
+  await game.buyStockCart([plants,sand],'receipt');
+  const reopened=setup();
+  await reopened.importSave(game.exportSave());
+  assert.deepEqual(reopened.getState().inventory,{tank:1,anubias:2,sand_pale_5kg:3});
+});
+
 test('empty studio keeps every shop purchase in inventory until placed, even without a tank',async()=>{
   const storage=new Map(),g=setup('studio',storage);
   await g.startEcology();assert.deepEqual(g.getState().inventory,{});assert.equal(g.getState().activeTankId,null);

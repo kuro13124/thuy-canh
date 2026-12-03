@@ -1,15 +1,18 @@
 import * as T from 'three';
 import aquariumBacks from './assets/town/aquarium-backs.webp';
-import {bayWidth,shelfX,shopFront} from './neighborhood-layout.js';
+import {bayPoint,bayShelfBase,counter,shopFront,shelfStep,sectionColors} from './neighborhood-layout.js';
 import {makeRock} from './hardscape.js';
 import {sandPouch} from './studio-sand-tool.js';
 import {socialProfile} from './fish-care.js';
 
-const span=bayWidth-.12,cell=span/3,money=new Intl.NumberFormat('vi-VN');
+const money=new Intl.NumberFormat('vi-VN');
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 export function shopDisplays(root,layout,createModel,release,captureFace){
-  const planes=[],bays=[],leases=new Map(),geometry=new T.PlaneGeometry(span,1.4);
-  const hitMaterial=new T.MeshBasicMaterial({visible:false});
+  const planes=[],bays=[],leases=new Map();
+  const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});
+  const checkout=new T.Mesh(new T.PlaneGeometry(counter.width,1.92),hitMaterial);
+  checkout.position.set(counter.x,.96,layout.counterZ-.41);
+  root.add(checkout);planes.push(checkout);
   const clock={value:0},bubbles=[];
   const capture=new T.WebGLCubeRenderTarget(96,{generateMipmaps:false,minFilter:T.LinearFilter});
   const probe=new T.CubeCamera(.12,45,capture),reflectionMap={value:null},reflectionStrength={value:0};
@@ -36,47 +39,51 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   const underwater=new Image();
   underwater.onload=()=>{if(alive)for(const bay of bays)for(const sample of bay.samples)sample.draw();};
   underwater.src=aquariumBacks;
-  for(const spec of layout.bays){
+  for(const [bayIndex,spec] of layout.bays.entries()){
+    const {columns,rows}=spec,step=shelfStep(spec),span=spec.width-.12,cell=span/columns;
+    const geometry=new T.PlaneGeometry(span,rows*step);
     const rack=new T.Group();root.add(rack);
-    rack.position.set(spec.side*(shelfX+.19),.425,spec.z);rack.rotation.y=-spec.side*Math.PI/2;
-    const canvas=document.createElement('canvas');canvas.width=768;canvas.height=512;
+    rack.position.set(spec.x,bayShelfBase,spec.z);rack.rotation.y=spec.angle;
+    const pixels=208;
+    const canvas=document.createElement('canvas');canvas.width=pixels*columns;canvas.height=220*rows;
     const c=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    const back=new T.Mesh(geometry,new T.MeshBasicMaterial({map}));back.position.set(0,.7,-.32);rack.add(back);
-    const tags=document.createElement('canvas');tags.width=768;tags.height=126;
-    const label=tags.getContext('2d');label.fillStyle='#384442';label.fillRect(0,0,768,126);
+    const back=new T.Mesh(geometry,new T.MeshBasicMaterial({map}));back.position.set(0,rows*step/2,-.32);rack.add(back);
+    c.fillStyle='#5a5144';c.fillRect(0,0,canvas.width,canvas.height);
+    const tags=document.createElement('canvas');tags.width=canvas.width;tags.height=63*rows;
+    const label=tags.getContext('2d');label.fillStyle=sectionColors[spec.section];label.fillRect(0,0,tags.width,tags.height);
     const panes=new T.InstancedMesh(new T.BoxGeometry(.78,.49,.45),glass,6);let paneCount=0;
     const samples=[];
     spec.items.forEach((item,i)=>{
-      const col=i%3,row=Math.floor(i/3),x=(col-1)*cell,y=(1-row)*.70;
-      const lx=col*256,ly=row*63,aquatic=['fish','plant'].includes(item.kind);
-      label.fillStyle='#eee6ce';label.fillRect(lx+5,ly+3,244,57);
-      label.fillStyle='#183d39';label.font='bold 22px Arial';label.fillText(item.name,lx+9,ly+26,231);
+      const col=i%columns,row=Math.floor(i/columns),x=(col-(columns-1)/2)*cell,y=(rows-1-row)*step;
+      const lx=col*pixels,ly=row*63,top=row*220,aquatic=spec.section==='fish'||spec.section==='plant';
+      label.fillStyle='#eee6ce';label.fillRect(lx+4,ly+4,pixels-8,55);
+      label.fillStyle='#183d39';label.font='bold 22px Arial';label.fillText(item.name,lx+9,ly+26,pixels-18);
       label.fillStyle='#42685a';label.font='19px Arial';label.fillText(money.format(item.price)+' ₫',lx+9,ly+52);
       label.fillRect(lx,ly,2,63);
-      const sample={item,x,y,i,rack,image:null,live:false};samples.push(sample);
+      const sample={item,x,y,i,rack,cell,step,image:null,live:false};samples.push(sample);
       function draw(){
         if(!alive)return;
-        const g=c.createLinearGradient(0,row*256,0,row*256+256);
+        const g=c.createLinearGradient(0,top,0,top+220);
         g.addColorStop(0,aquatic?'#96cfcf':'#c0b9a7');g.addColorStop(.72,aquatic?'#548a90':'#a99b84');g.addColorStop(1,aquatic?'#b1a78b':'#7a6e5d');
-        c.fillStyle=g;c.fillRect(lx,row*256,256,256);
+        c.fillStyle=g;c.fillRect(lx,top,pixels,220);
         if(aquatic&&underwater.complete&&underwater.naturalWidth){
-          const variant=(i+layout.bays.indexOf(spec))%4,w=underwater.naturalWidth/2,h=underwater.naturalHeight/2;
-          c.fillStyle='#343a37';c.fillRect(lx,row*256,256,256);
-          c.drawImage(underwater,variant%2*w,Math.floor(variant/2)*h,w,h,lx+3,row*256+50,250,202);
+          const variant=(i+bayIndex)%4,w=underwater.naturalWidth/2,h=underwater.naturalHeight/2;
+          c.fillStyle='#343a37';c.fillRect(lx,top,pixels,220);
+          c.drawImage(underwater,variant%2*w,Math.floor(variant/2)*h,w,h,lx+3,top+43,pixels-6,174);
         }
         if(sample.image&&!sample.live){
           if(item.kind==='fish'){
             const style=socialProfile(item.id)?.style,count=style==='shoal'||style==='bottom'?5:style==='loose'?3:1;
-            const w=count===1?124:count===3?73:53;
+            const w=count===1?107:count===3?66:44;
             for(let n=0;n<count;n++){
-              const px=lx+127+(count===1?0:(n%3-1)*56),py=row*256+120+Math.sin(n*2.7)*22+(n>2?31:0);
+              const px=lx+pixels/2+(count===1?0:(n%3-1)*45),py=top+100+Math.sin(n*2.7)*18+(n>2?25:0);
               c.drawImage(sample.image,px-w/2,py-w*.40,w,w*.80);
             }
-          }else c.drawImage(sample.image,lx+17,row*256+28,222,177);
+          }else c.drawImage(sample.image,lx+14,top+24,pixels-28,152);
         }
         if(!sample.live&&item.kind==='supply'){
-          c.fillStyle='#d4c5a3';c.fillRect(lx+80,row*256+78,96,119);
-          c.fillStyle='#567b6a';c.fillRect(lx+80,row*256+122,96,40);
+          c.fillStyle='#d4c5a3';c.fillRect(lx+65,top+64,78,104);
+          c.fillStyle='#567b6a';c.fillRect(lx+65,top+104,78,33);
         }
         map.needsUpdate=true;
       }
@@ -87,18 +94,19 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
       }
       if(aquatic){
         panes.setMatrixAt(paneCount++,new T.Matrix4().makeTranslation(x,y+.26,.02));
-        for(let n=0;n<7;n++)bubbles.push(spec.side*(shelfX+.23)+Math.sin(n)*.012,y+.59,spec.z+spec.side*x+.25*spec.side,(n*.143+i*.31)%1);
+        const origin=bayPoint(spec,x-.25,-.04);
+        for(let n=0;n<7;n++)bubbles.push(origin.x+Math.sin(n)*.012,y+.59,origin.z,(n*.143+i*.31)%1);
       }
     });
     panes.count=paneCount;rack.add(panes);
     const atlas=new T.CanvasTexture(tags);atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
-    for(let row=0;row<2;row++){
+    for(let row=0;row<rows;row++){
       const uv=new T.PlaneGeometry(span,.135),coords=uv.attributes.uv;
-      for(let i=0;i<coords.count;i++)coords.setY(i,(coords.getY(i)+1-row)/2);
+      for(let i=0;i<coords.count;i++)coords.setY(i,(coords.getY(i)+rows-1-row)/rows);
       const lip=new T.Mesh(uv,new T.MeshBasicMaterial({map:atlas}));
-      lip.position.set(0,(1-row)*.70+.044,.410);rack.add(lip);
+      lip.position.set(0,(rows-1-row)*step+.044,.410);rack.add(lip);
     }
-    const hit=new T.Mesh(geometry,hitMaterial);hit.position.set(0,.70,.42);hit.userData.items=spec.items;
+    const hit=new T.Mesh(geometry,hitMaterial);hit.position.set(0,rows*step/2,.42);hit.userData.bay=spec;
     rack.add(hit);planes.push(hit);bays.push({spec,samples});
   }
   const bubblesGeometry=new T.BufferGeometry(),vertices=[],phases=[];
@@ -117,7 +125,7 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   root.add(air);
   function fit(sample,group,bounds){
     const size=bounds.getSize(V()),center=bounds.getCenter(V());
-    const factor=Math.min(.62/Math.max(.01,size.x),.42/Math.max(.01,size.y),.43/Math.max(.01,size.z));
+    const factor=Math.min(sample.cell*.79/Math.max(.01,size.x),(sample.step-.23)/Math.max(.01,size.y),.43/Math.max(.01,size.z));
     group.scale.setScalar(factor);
     group.position.set(sample.x-center.x*factor,sample.y+.10-bounds.min.y*factor,-center.z*factor);
     if(sample.item.kind==='fish')group.position.y+=.08;
@@ -197,8 +205,10 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
         windowModel.dispose();windowModel=null;windowSchool=[];
         for(const plant of windowPlants)plant.dispose();windowPlants=[];
       }
-      const nearest=bays.map(b=>({b,d:Math.hypot(position.x-b.spec.side*shelfX,position.z-b.spec.z)}))
-        .filter(e=>position.z>shopFront-.6&&e.d<4.4).sort((a,b)=>a.d-b.d).slice(0,2);
+      const nearest=bays.map(b=>{
+        const front=bayPoint(b.spec,0,1.2);
+        return {b,d:Math.hypot(position.x-front.x,position.z-front.z)};
+      }).filter(e=>position.z>shopFront-.6&&e.d<4.4).sort((a,b)=>a.d-b.d).slice(0,2);
       const wanted=new Set(nearest.flatMap(e=>e.b.samples));
       for(const [sample,model] of leases)if(!wanted.has(sample)){
         model.dispose();leases.delete(sample);sample.live=false;sample.draw();
@@ -228,7 +238,11 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   return {step,pick(raycaster){
     const hit=raycaster.intersectObjects(planes,false)[0];
     if(!hit||hit.distance>3.8)return null;
-    const col=Math.min(2,Math.floor(hit.uv.x*3)),row=hit.uv.y>.5?0:1;
-    return hit.object.userData.items[row*3+col]?.id??null;
+    if(hit.object===checkout)return {checkout:true};
+    const bay=hit.object.userData.bay;
+    if(raycaster.ray.direction.x*Math.sin(bay.angle)+raycaster.ray.direction.z*Math.cos(bay.angle)>=0)return null;
+    const col=Math.min(bay.columns-1,Math.floor(hit.uv.x*bay.columns));
+    const row=Math.min(bay.rows-1,Math.floor((1-hit.uv.y)*bay.rows));
+    return {id:bay.items[row*bay.columns+col]?.id};
   },dispose(){alive=false;reflectionMap.value=null;capture.dispose();windowModel?.dispose();for(const p of windowPlants)p.dispose();for(const model of leases.values())model.dispose();leases.clear();}};
 }

@@ -5,7 +5,7 @@ import {mountRoomJoystick} from './room-joystick.js';
 import {sandField,sandItemAt} from './hardscape.js';
 import {bedCoordinates} from './studio-hardscape.js';
 import {pickSandBed,sandPourTool} from './studio-sand-tool.js';
-import {townWalkable,townStart,townZone,shopLayout} from './neighborhood-layout.js';
+import {townWalkable,townStart,townZone,shopLayout,counter} from './neighborhood-layout.js';
 import {streetArchitecture} from './neighborhood-street.js';
 import {shopDisplays} from './neighborhood-shop.js';
 import {studioRoomScene} from './studio-room-scene.js';
@@ -71,7 +71,7 @@ export function mountStudioRoom(container,options){
   stage.scene.add(room.group);stage.scene.background=new THREE.Color(0xd4d0c3);
   stage.setSurface(new THREE.Box3(vec(-ROOM_WIDTH/2,0,-ROOM_DEPTH/2),vec(ROOM_WIDTH/2,1.8,ROOM_DEPTH/2)),true);
   const layout=options.merchandise?shopLayout(options.merchandise):null;
-  let streetView=null,store=null,zone=null;
+  let streetView=null,store=null,zone=null,nearCounter=false;
   const shopLights=[];
   if(layout){
     const street=new THREE.Group();street.name='Khu phố nhà vườn';stage.scene.add(street);
@@ -84,7 +84,7 @@ export function mountStudioRoom(container,options){
   const marker=markerMesh();stage.scene.add(marker.group);
   navigation=firstPersonCamera(stage,()=>fixtures.values(),{
     zoom:options.zoom,
-    walkable:layout?(x,z)=>editing?Math.abs(x)<ROOM_WIDTH/2-.095&&Math.abs(z)<ROOM_DEPTH/2-.095:townWalkable(x,z,layout.back):undefined,
+    walkable:layout?(x,z)=>editing?Math.abs(x)<ROOM_WIDTH/2-.095&&Math.abs(z)<ROOM_DEPTH/2-.095:townWalkable(x,z,layout):undefined,
     isZoomLocked:()=>(activeOptions.isZoomLocked??options.isZoomLocked)?.()??false,
     onZoomChange:value=>(activeOptions.onZoomChange??options.onZoomChange)?.(value)
   });
@@ -299,8 +299,9 @@ export function mountStudioRoom(container,options){
   function selectAt(cx,cy){
     if(!setRay(cx,cy))return;
     if(layout&&zone!=='home'){
-      const id=zone==='shop'&&store.pick(raycaster);
-      if(id){options.onShopProduct?.(id);return true;}
+      const hit=zone==='shop'&&store.pick(raycaster);
+      if(hit?.checkout){options.onCheckout?.();return true;}
+      if(hit?.id){options.onShopProduct?.(hit.id);return true;}
       return false;
     }
     stage.scene.userData.poseForDraw(true);
@@ -358,13 +359,16 @@ export function mountStudioRoom(container,options){
         stage.setSurface(bounds,true);if(zone!=='shop')for(const lamp of shopLights)lamp.intensity=0;
       }
       if(zone==='shop'){
+        streetView.animateOwner(dt,p);
         const first=14.0,spacing=2.58,along=Math.max(0,(p.z-first)/spacing);
         const bay=Math.floor(along),mix=along-bay;
         shopLights.forEach((lamp,i)=>{
-          lamp.position.set(0,2.93,first+(bay+i)*spacing);
+          lamp.position.set(p.x<-.5?-2.72:2.18,2.93,first+(bay+i)*spacing);
           lamp.intensity=17*(i?mix:1-mix);
         });
       }
+      const atCounter=zone==='shop'&&Math.hypot(p.x-counter.x,p.z-(layout.counterZ-.45))<2.6;
+      if(atCounter!==nearCounter){nearCounter=atCounter;options.onCounterRange?.(atCounter);}
       store.step(p,dt);
     }
     for(const e of objects.values())e.step?.(dt);
