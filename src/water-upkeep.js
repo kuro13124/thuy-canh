@@ -61,6 +61,27 @@ export function waterUpkeepView(tank) {
     bubblePercent:u.airPumpOn?pct(stoneOutput(u.stoneWear)):0};
 }
 
+export function siphonLitres(upkeep,percent){
+  return Math.max(0,Math.min(upkeep.currentLitres*percent/100,upkeep.currentLitres-upkeep.capacityLitres*.65));
+}
+
+export function siphonTank(tank,percent){
+  if(![10,15,25].includes(percent))throw new Error('Chọn mức hút từ bảng thao tác.');
+  const env=tank.environment,view=waterUpkeepView(tank);
+  if(env.waste<.5&&(env.husbandry?.leftovers??0)<=.01)throw new Error('Đáy hồ đang sạch.');
+  const litres=siphonLitres(view,percent);
+  if(litres<.01)throw new Error('Hãy châm nước trước khi hút thêm.');
+  const fraction=litres/view.currentLitres,retained=1-fraction;
+  const sediment=1-Math.min(.95,fraction*4);
+  tank.upkeep.level=clamp(tank.upkeep.level*retained,65);
+  env.waste*=sediment;
+  if(env.husbandry)env.husbandry.leftovers*=sediment;
+  for(const key of ['ammonia','nitrite','nitrate'])env.water[key]*=retained;
+  if(tank.minerals){
+    tank.minerals.ghMass*=retained;tank.minerals.khMass*=retained;
+  }
+}
+
 export function applyWaterUpkeep(tank,action,value,time=tank?.environment?.cursor) {
   const u=tank?.upkeep;
   if(u?.level==null)throw new Error('Hãy chọn hồ đang hoạt động.');

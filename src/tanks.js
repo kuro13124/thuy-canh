@@ -2,7 +2,7 @@ import {buyLamp} from './lighting.js';
 import {itemsById} from './catalog.js';
 import {territoryIssue} from './fish-care.js';
 import {quarantinePurchaseIssue} from './fish-welfare.js';
-import {gearSettings} from './aquarium-workshop.js';
+import {addMatrixToChambers,gearSettings} from './aquarium-workshop.js';
 
 const format = new Intl.NumberFormat('vi-VN');
 const itemFor = id => Object.hasOwn(itemsById,id) ? itemsById[id] : null;
@@ -80,7 +80,7 @@ export function addPurchase(state,item) {
     if (!filterIssue(tank,item.id)) tank.filterId = item.id;
   }
   if (item.kind === 'lamp') buyLamp(tank,item.id);
-  if (item.kind === 'media') tank.filters[tank.filterId]++;
+  if (item.kind === 'media'){tank.filters[tank.filterId]++;addMatrixToChambers(tank);}
 }
 
 // Keep the original prices and labels in the ledger. Old purchases map

@@ -12,7 +12,9 @@ import {startAdvancedCare,startFullHabitat,isNewHabitatAction,applyAdvancedCare,
 import {studioItem,stockOrder,stockIssue,placementIssue,repositionIssue,setItemPosition,recoverFromTank} from './studio-inventory.js';
 import {installHardscape,adjustSandPortions,maxSandPortions} from './studio-hardscape.js';
 import {isRoomFurniture,positionFurniture,separateOldSets} from './studio-room-layout.js';
-import {supplyForCare,installStudioSupply} from './studio-supplies.js';
+import {supplyForCare,installStudioSupply,siphonItem} from './studio-supplies.js';
+import {applyFilterChambers} from './studio-filter.js';
+import {siphonTank} from './water-upkeep.js';
 import {workshops} from './aquarium-workshop.js';
 import {weatherLifetime} from './room-climate.js';
 import {tankFilmBit} from './tank-film.js';
@@ -325,6 +327,13 @@ function applyHistory(history,events,now,rejectFuture,studio) {
     } else if (event.type==='cleanTank') {
       if (event.tankId!==state.activeTankId) throw new Error('Sai hồ cần vệ sinh.');
       cleanTankEcology(state.tanks[event.tankId],event.kind);
+    }else if(event.type==='studioSiphon'){
+      if(!studio||event.tankId!==state.activeTankId||!state.tanks[event.tankId]||!state.inventory[siphonItem.id])
+        throw new Error('Chọn hồ và mua bộ hút cặn trước.');
+      siphonTank(state.tanks[event.tankId],event.percent);
+    }else if(event.type==='studioFilterChambers'){
+      if(!studio)throw new Error('Chỉ chỉnh ngăn lọc ở Thủy Cảnh.');
+      applyFilterChambers(state,state.tanks[event.tankId],event.filterId,event.slots,event.expected,tankTime);
     } else if (event.type==='moveFish') {
       const source=state.tanks[event.tankId], target=state.tanks[event.toTankId];
       advanceTankEcology(target,tankTime);
@@ -889,9 +898,16 @@ export function createGameStore({
     },
     cleanTank(kind,expectedTankId,requestId) {
       return change(requestId,state=>{
+        if(studio&&kind==='waste')throw new Error('Dùng bộ hút cặn từ bảng thao tác của hồ.');
         if (!state.hasTank || expectedTankId!==state.activeTankId) throw new Error('Hãy chọn lại hồ cần vệ sinh.');
         return {type:'cleanTank',kind,tankId:state.activeTankId};
       });
+    },
+    siphon(tankId,percent,requestId){
+      return change(requestId,()=>({type:'studioSiphon',tankId,percent}));
+    },
+    setFilterChambers(tankId,filterId,slots,expected,requestId){
+      return change(requestId,()=>({type:'studioFilterChambers',tankId,filterId,slots,expected}));
     },
     reconcile(countedBalance, requestId, expectedBalance) {
       return change(requestId, state => {

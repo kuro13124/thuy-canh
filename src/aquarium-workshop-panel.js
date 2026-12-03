@@ -1,5 +1,5 @@
 import {itemsById} from './catalog.js';
-import {approaches,climateBands,mediaTypes,pipeParts,pipeDiameters,workshopView} from './aquarium-workshop.js';
+import {approaches,pipeParts,pipeDiameters,workshopView} from './aquarium-workshop.js';
 import {activeRoomWeather} from './room-climate.js';
 
 function select(label,name,choices,current){
@@ -10,6 +10,15 @@ const options=values=>Object.fromEntries(values.map(n=>[n,n]));
 const button=(label,action,value='',disabled=false)=>`<button type="button" class="small-button" data-act="studio-workshop-action" data-id="${action}" data-value="${value}" ${disabled?'disabled':''}>${label}</button>`;
 const supply=(label,id,state)=>`<button class="small-button" data-act="${state.inventory[id]?'studio-setup':'buy'}" data-id="${id}">${state.inventory[id]?'Dùng ':'Mua '}${label}</button>`;
 const form=(action,fields,label)=>`<form class="workshop-form" data-workshop="${action}">${fields}<button class="small-button" type="submit">${label}</button></form>`;
+export function filterSettings(filter,settings){
+  const {pipe,pump}=settings??{};
+  return form('setPumpSpec',select('Kiểu bơm','type',{AC:'AC · lưu lượng cố định',DC:'DC · chỉnh lưu lượng'},pump?.type??'AC')+
+    select('Công suất · vòng hồ/giờ','turnover',options([2,3,4,5,6,7,8]),pump?.turnover??4)+
+    select('Tốc độ bơm DC · %','speed',options([25,50,75,100]),pump?.speed??100),'Lưu bơm')+
+    (['sump','canister','overhead'].includes(filter.id)?form('setPipePart',select('Đường kính · mm','mm',options(pipeDiameters),pipe?.mm??27)+
+      select('Phụ kiện trên đường trả','part',pipeParts,pipe?.part??'straight')+
+      select('Độ mở van · %','open',options([0,25,50,75,100]),pipe?.open??100),'Lưu đường ống'):'');
+}
 export function workshopPanel(state,tank){
   const view=workshopView(tank,tank.environment.cursor),eco=tank.ecology;
   const liveClimate=activeRoomWeather(tank.roomWeather,tank.environment.cursor);
@@ -21,8 +30,7 @@ export function workshopPanel(state,tank){
   const style=view.approach??'mixed';
   const warnings=view.warnings.filter(w=>w.bad||w.oxygen||w.stress);
   const plants=tank.garden.patches.filter(p=>['rotala','ludwigia','bacopa'].includes(p.id));
-  const filter=itemsById[tank.filterId],slots=filter?filter.mediaSlots-(tank.filters[tank.filterId]||0):0;
-  const pipe=view.filter?.pipe,pump=view.filter?.pump,media=view.filter?.media||[];
+  const filter=itemsById[tank.filterId];
   const temperatureOptions={off:'Tắt',...Object.fromEntries([18,19,20,21,22,23,24,25,26].map(n=>[n,n+' °C']))};
   return `<div class="workshop">
     <section class="panel"><h2>Hệ chơi</h2>
@@ -45,15 +53,7 @@ export function workshopPanel(state,tank){
       ${filter?`<p>${filter.name} · ${eco.water.turnover} vòng/giờ · Vi sinh ${eco.water.maturity}%</p>
         <div class="life-actions">${button(view.power===false?'Cấp điện lại':'Giả lập mất điện','switchSupplyPower',view.power===false)}
         ${supply('men vi sinh','supply_bacteria',state)}${view.seeded?'<span>Men đang hỗ trợ lọc</span>':''}</div>
-        ${form('setPumpSpec',select('Kiểu bơm','type',{AC:'AC · lưu lượng cố định',DC:'DC · chỉnh lưu lượng'},pump?.type??'AC')+
-          select('Công suất · vòng hồ/giờ','turnover',options([2,3,4,5,6,7,8]),pump?.turnover??4)+
-          select('Tốc độ bơm DC · %','speed',options([25,50,75,100]),pump?.speed??100),'Lắp bơm')}
-        ${['sump','canister','overhead'].includes(filter.id)?form('setPipePart',select('Đường kính · mm','mm',options(pipeDiameters),pipe?.mm??27)+
-          select('Phụ kiện trên đường trả','part',pipeParts,pipe?.part??'straight')+
-          select('Độ mở van · %','open',options([0,25,50,75,100]),pipe?.open??100),'Lắp đường ống'):''}
-        ${slots?form('setMediaPack',Array.from({length:slots},(_,i)=>select('Ngăn '+(i+1),'media',{none:'Để trống',
-          ...Object.fromEntries(Object.entries(mediaTypes).map(([id,m])=>[id,m.name]))},media[i]??'none')).join(''),'Lưu ngăn lọc'):''}
-        <p>Matrix đã có ${tank.filters[tank.filterId]} phần. Gốm lỗ nhỏ và Matrix có thể giảm nitrat khi lọc đã ổn định.</p>`:'<p>Lắp lọc từ kho để chỉnh bơm, ống và ngăn vật liệu.</p>'}
+        <button type="button" class="small-button" data-act="studio-filter-tools">Mở bộ lọc</button>`:'<p>Lắp lọc từ kho để chỉnh bơm, ống và ngăn vật liệu.</p>'}
     </section>
     <section class="panel"><h2>Cây và nền</h2>
       <p>${view.soilDays?'Phân nền còn hiệu lực '+view.soilDays+' ngày. ':''}Mức hấp thu của cây ${view.uptake.toFixed(1)}. Ráy bám giá thể, cây có rễ khỏe hưởng lợi từ phân nền, cây cắt cắm hút thêm chất từ nước.</p>

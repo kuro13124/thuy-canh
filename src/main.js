@@ -24,9 +24,10 @@ import {isLivebearer,pairLivebearers,setNursery,releaseYoung} from './breeding.j
 import {servePortion,setLightHours,skimLeftovers} from './husbandry.js';
 import {groupNames as baseGroups,itemsById as baseItems} from './catalog.js';
 import {hardscapeItems,hardscapeById} from './studio-hardscape.js';
-import {studioSupplies,studioSuppliesById,supplyForCare} from './studio-supplies.js';
-import {workshopPanel} from './aquarium-workshop-panel.js';
-import {diets} from './aquarium-workshop.js';
+import {studioSupplies,studioSuppliesById,supplyForCare,siphonItem} from './studio-supplies.js';
+import {filterSettings,workshopPanel} from './aquarium-workshop-panel.js';
+import {diets,filterChambers,mediaTypes} from './aquarium-workshop.js';
+import {siphonLitres} from './water-upkeep.js';
 import {createRoomWeather,weatherPanel} from './studio-weather.js';
 import {weatherLifetime} from './room-climate.js';
 import {tankFilmFaces,tankFilmBit} from './tank-film.js';
@@ -62,6 +63,7 @@ function chooseRoomZoom(value){
 }
 let studioGroup='daily', lastRoomPose=null,homeDetailsPending=false,studioRoomMount=null;
 let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shoppingInRoom=false,roomShopReturn='stock';
+let tankToolSource='',toolBuyReturn=null;
 let standFitTank='',roomStandFitTank='';
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
 const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog.filter(item=>!item.studioOnly);
@@ -259,7 +261,7 @@ function conditionRow(eco,kind,demo=false) {
   const pct=value>0&&value<1?'&lt;1':Math.round(value);
   return `<div class="condition-row"><div class="condition-title"><span>${icon(symbol,15)} ${label}</span><b>${pct}%</b></div>
     <div class="condition-track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(value)}"><i class="${kind}" style="width:${value}%"></i></div>
-    <button class="small-button" data-act="${demo?'demo-care':'clean-tank'}" data-value="${kind}" ${value<=0?'disabled':''}>${verb}</button></div>`;
+    <button class="small-button" data-act="${demo?'demo-care':studio&&kind==='waste'?'studio-siphon':'clean-tank'}" data-value="${kind}" ${value<=0?'disabled':''}>${verb}</button></div>`;
 }
 const waterRoute={
   internal:'Nước qua khe hút ở thân lọc, qua vật liệu rồi ra vòi dưới mặt nước.',
@@ -491,7 +493,16 @@ function clearRoomItem(){
   const bar=$('.room-picked');
   if(bar)bar.hidden=true;
 }
-function selectRoomItem(id,key=id){
+function selectRoomItem(id,key=id,tankId){
+  if(tankId){
+    void perform(async()=>{
+      if(tankId!==state.activeTankId)await game.selectTank(tankId);
+      tankToolSource='';
+      if(id===tankId)showTankTools();
+      else showFilterTools();
+    });
+    return;
+  }
   const bar=$('.room-picked'),tank=state.tanks[state.activeTankId];
   const row=immersive&&bar&&installedItems(state,tank).find(r=>r.item.id===id&&r.key===key&&r.move);
   if(!row){showInspect(id);return;}
@@ -509,7 +520,83 @@ function syncVisitTarget(){
   clearRoomItem();
   const slot=$('#visit-tank');if(!slot)return;
   slot.innerHTML=tankPicker().replace('id="room-select"','id="visit-select"')||
-    `<span class="room-current-tank">${items[state.activeTankId]?.name??'Phòng trống'}</span>`;
+    (state.activeTankId?`<button type="button" class="room-current-tank" data-act="studio-tank-tools">${items[state.activeTankId].name}</button>`:'<span class="room-current-tank">Phòng trống</span>');
+}
+const kitButton=(act,ico,name)=>`<button type="button" data-act="${act}">${icon(ico,20)}<span>${name}</span></button>`;
+function showTankTools(){
+  const tank=state.tanks[state.activeTankId];if(!tank)return;
+  const u=tank.ecology.upkeep;
+  modal('tank-tools',`<header class="room-care-head"><h2 id="dialog-title">${items[tank.id].name}</h2>
+    <p>${litresLabel(u.currentLitres)} / ${litresLabel(u.capacityLitres)} · Cặn đáy ${tank.ecology.waste}%</p></header>
+    <div class="room-care-actions">${kitButton('studio-water-add','Droplet','Châm nước')}
+      ${kitButton('studio-sand-tools','Layers','Rải cát')}${kitButton('studio-siphon','Waves','Hút cặn')}
+      ${kitButton('studio-feed','Utensils','Cho ăn')}${kitButton('studio-tank-film','Layers','Đề-can đen')}
+      ${tank.filterId?kitButton('studio-filter-tools','Box','Mở bộ lọc'):''}
+      <button type="button" data-act="studio-move" data-id="${tank.id}">${icon('MousePointer2',20)}<span>Dời hồ</span></button></div>`,
+    immersive?'immersive-stock-drawer room-care-drawer tool-sheet':'tool-sheet');
+}
+function showSandTools(){
+  const tank=items[state.activeTankId];if(!tank)return;
+  const sands=hardscapeItems.filter(item=>item.kind==='substrate');
+  modal('studio-sand-tools',modalHeading('Layers','Rải cát',tank.name)+
+    `<div class="equipment-choices">${sands.map(item=>state.inventory[item.id]
+      ?`<button class="small-button" data-act="studio-setup" data-id="${item.id}">Cầm ${item.name.toLowerCase()} · ${num(state.inventory[item.id])} bịch</button>`
+      :`<button class="small-button" data-act="buy" data-id="${item.id}">Mua ${item.name.toLowerCase()}</button>`).join('')}</div>`,'tool-sheet');
+}
+function updateSiphon(form){
+  const u=state.tanks[form.dataset.tank]?.ecology?.upkeep;if(!u)return;
+  const litres=siphonLitres(u,Number(form.elements.percent.value));
+  $('[data-siphon-volume]',form).textContent=litres>=.01?'Nước hút ra · '+litresLabel(litres):'Hãy châm nước trước khi hút thêm.';
+  form.querySelector('[type="submit"]').disabled=litres<.01;
+}
+function showSiphon(){
+  const id=state.activeTankId,tank=state.tanks[id];if(!tank)return;
+  const owned=state.inventory[siphonItem.id]>0;
+  const dirty=tank.ecology.waste>0||tank.ecology.husbandry?.canSkim;
+  modal('studio-siphon',modalHeading('Waves','Hút cặn',items[id].name)+(!owned?
+    `<p>Cần một bộ hút cặn dùng nhiều lần.</p><button class="primary" data-act="buy" data-id="${siphonItem.id}">Mua bộ hút cặn · ${money(siphonItem.price)}</button>`:
+    !dirty?'<p>Đáy hồ đang sạch.</p>':`<form id="studio-siphon-form" data-tank="${id}">
+      <label class="setup-field">Mức hút<select name="percent"><option value="10">Nhẹ · 10%</option><option value="15">Vừa · 15%</option><option value="25">Kỹ · 25%</option></select></label>
+      <p data-siphon-volume class="water-hint" aria-live="polite"></p><p class="form-error" role="alert"></p>
+      <button type="submit" class="primary full">Dùng bộ hút cặn</button></form>`),'tool-sheet');
+  const form=$('#studio-siphon-form');if(form)updateSiphon(form);
+}
+function showFilterTools(savedDraft){
+  const tank=state.tanks[state.activeTankId],filter=items[tank?.filterId];if(!filter)return;
+  const slots=filterChambers(tank,filter.id,filter.mediaSlots),water=tank.ecology.water;
+  const draft=savedDraft?.tank===tank.id&&savedDraft.filter===filter.id&&slots.every((id,i)=>id===savedDraft.original[i])
+    ?savedDraft.slots:slots;
+  const choices={empty:'Để trống',matrix:'Matrix',...Object.fromEntries(Object.entries(mediaTypes).map(([id,item])=>[id,item.name]))};
+  modal('studio-filter-tools',`<div class="filter-workbench">
+    <div class="viewer-stage" id="filter-workbench-model"></div><div class="filter-workbench-controls">
+    <header class="room-care-head"><h2 id="dialog-title">${filter.name}</h2><p>${items[tank.id].name} · Lưu lượng ${water.flowPercent}%</p></header>
+    <form id="studio-filter-form" data-tank="${tank.id}" data-filter="${filter.id}">
+      <div class="filter-chambers">${slots.map((id,i)=>`<label class="setup-field">Ngăn ${i+1}<select name="chamber" data-original="${id??'empty'}">
+        ${Object.entries(choices).map(([value,name])=>`<option value="${value}" ${(draft[i]??'empty')===value?'selected':''}>${name}</option>`).join('')}</select></label>`).join('')}</div>
+      <p data-filter-stock class="water-hint"></p><p class="form-error" role="alert"></p>
+      <button class="primary full" type="submit">Lưu ngăn lọc</button>
+    </form>
+    <div class="life-actions"><button type="button" class="small-button" data-act="buy" data-id="matrix">Mua Matrix</button>
+      <button type="button" class="small-button" data-act="studio-filter-care" data-value="${water.pumpOn?'off':'on'}">${water.pumpOn?'Tắt bơm':'Bật bơm'}</button>
+      <button type="button" class="small-button" data-act="studio-filter-care" data-value="rinse" ${water.canRinse?'':'disabled'}>Giũ mút lọc</button>
+      ${['internal','hangon'].includes(filter.id)?`<button type="button" class="small-button" data-act="studio-move" data-id="${filter.id}">Dời bộ lọc</button>`:''}</div>
+    <details class="filter-settings" ${savedDraft?.advanced?'open':''}><summary>Bơm${['sump','canister','overhead'].includes(filter.id)?' và đường ống':''}</summary>
+      ${filterSettings(filter,tank.ecology.workshop.filter)}</details>
+    </div></div>`,'filter-workbench-modal');
+  viewer=mountItemViewer($('#filter-workbench-model'),filter,{filterChambers:draft});
+  updateFilterDraft($('#studio-filter-form'));
+}
+const draftChambers=(form,original=false)=>Array.from(form.querySelectorAll('select'),select=>{
+  const value=original?select.dataset.original:select.value;
+  return value==='empty'?null:value;
+});
+const readFilterDraft=form=>({...form.dataset,slots:draftChambers(form),original:draftChambers(form,true),advanced:$('.filter-settings').open});
+function updateFilterDraft(form){
+  const draft=draftChambers(form),original=draftChambers(form,true);
+  const remaining=(state.inventory.matrix||0)+original.filter(id=>id==='matrix').length-draft.filter(id=>id==='matrix').length;
+  $('[data-filter-stock]',form).textContent=remaining<0?'Kho chưa đủ Matrix.':'Matrix còn trong kho sau khi lưu · '+num(remaining);
+  $('button[type="submit"]',form).disabled=remaining<0;
+  viewer?.setChambers?.(draft);
 }
 function syncVisitLight(){
   const button=$('[data-act="studio-light-now"]');if(!button)return;
@@ -525,7 +612,7 @@ function openRoomCare(){
   shoppingInRoom=false;
   const label=items[state.activeTankId]?.name??'Phòng nuôi cá';
   const task=(act,ico,name)=>`<button type="button" data-act="${act}">${icon(ico,20)}<span>${name}</span></button>`;
-  const care=state.hasTank?task('studio-feed','Utensils','Cho ăn')+task('studio-water-add','Droplet','Châm nước')+
+  const care=state.hasTank?kitButton('studio-tank-tools','Box','Thao tác với hồ')+task('studio-feed','Utensils','Cho ăn')+task('studio-water-add','Droplet','Châm nước')+
     (state.ecology?.lighting?.active?task('studio-light-now','Sun','Bật đèn hồ'):'')+task('studio-tank-film','Layers','Đề-can đen'):'';
   modal('room-care',`<header class="room-care-head"><h2 id="dialog-title">Chăm hồ</h2><p>${label}</p></header>
     <div class="room-care-actions">${care}${task('studio-weather','Clock','Thời tiết và mùa')}</div>`,'immersive-stock-drawer room-care-drawer');
@@ -565,7 +652,7 @@ function renderStudioCare(){
   }else if(studioGroup==='water'){
     const filters=Object.keys(tank.filters);
     const fitted=filters.length?`<label class="room-picker">Lọc đang lắp <select id="filter-select">${filters.map(key=>`<option value="${key}" ${key===tank.filterId?'selected':''}>${items[key].name}</option>`).join('')}</select></label>`:'';
-    content=fitted+pumpButton(id,tank.filterId,eco.water)+waterDashboard(id,tank.filterId,eco.water)+`<div class="condition-grid">${conditionRow(eco,'waste')}${conditionRow(eco,'algae')}</div>`;
+    content=fitted+(tank.filterId?'<button class="small-button" data-act="studio-filter-tools">Mở bộ lọc</button>':'')+pumpButton(id,tank.filterId,eco.water)+waterDashboard(id,tank.filterId,eco.water)+`<div class="condition-grid">${conditionRow(eco,'waste')}${conditionRow(eco,'algae')}</div>`;
   }else if(studioGroup==='workshop'){
     content=workshopPanel(state,tank);
   }else{
@@ -588,6 +675,9 @@ const setup=createSetupController({game,getState:()=>state,modal,dialog,showToas
   getRoomPose:()=>aquarium?.getPose?.()??lastRoomPose,
   setRoomPose:pose=>{if(pose){lastRoomPose=pose;aquarium?.setPose?.(pose);}},onDone:returnFromSetup});
 function returnFromSetup(source=modalKind==='room-stock'?'stock':'room'){
+  if(source==='studio-sand-tools'){showSandTools();return;}
+  if(source==='studio-filter-tools'){showFilterTools();return;}
+  if(source==='tank-tools'){showTankTools();return;}
   if(immersive&&source==='stock')openRoomStock();
   else if(immersive&&source==='feed')showStudioFeed();
   else if(dialog.open)dialog.close();
@@ -784,6 +874,9 @@ function refresh(s) {
   if(studio&&modalKind==='studio-setup')setup.refreshValidation();
   if(modalKind==='studio-tank-film')syncTankFilmDialog();
   if(modalKind==='studio-water')updateWaterPour($('#studio-water-pour'));
+  if(modalKind==='studio-siphon'){
+    const form=$('#studio-siphon-form');if(form)updateSiphon(form);
+  }
   if(modalKind==='move'){
     if(dialog.dataset.fromTank!==s.activeTankId||!s.fish.length)dialog.close();else movePreview();
   }
@@ -1100,6 +1193,14 @@ if(studio){
 const webRoom=roomPresentation(document,window.screen,window.matchMedia.bind(window),roomHasTouch);
 let presentingRoom=false;
 const roomCarePanels=new Set(['studio-feed','studio-water','studio-weather','studio-tank-film']);
+const toolsForTank={
+  'studio-siphon':showSiphon,'studio-sand-tools':showSandTools,'studio-filter-tools':showFilterTools
+};
+function returnFromToolBuy(){
+  if(!toolBuyReturn)return false;
+  const {kind,draft}=toolBuyReturn;toolBuyReturn=null;
+  toolsForTank[kind](draft);return true;
+}
 function syncRoomPresentation(){
   if(!studio)return;
   const native=window.AquaSaveAndroid;
@@ -1136,6 +1237,16 @@ function setVisit(enter,updateHistory=true){
 function backInRoom(){
   const lens=document.querySelector('.room-lens[open]');
   if(lens){lens.open=false;lens.querySelector('summary')?.focus({preventScroll:true});return true;}
+  if(studio&&dialog.open){
+    if(modalKind==='buy'&&returnFromToolBuy())return true;
+    if(modalKind==='studio-setup'&&['studio-sand-tools','studio-filter-tools','tank-tools'].includes(dialog.dataset.setupSource)){
+      setup.dispose();returnFromSetup(dialog.dataset.setupSource);return true;
+    }
+    if(modalKind==='tank-tools'&&tankToolSource==='room-care'){tankToolSource='';openRoomCare();return true;}
+    if(tankToolSource==='tank-tools'&&(roomCarePanels.has(modalKind)||Object.hasOwn(toolsForTank,modalKind))){
+      tankToolSource='';showTankTools();return true;
+    }
+  }
   if(!studio||!immersive)return false;
   if(!dialog.open&&$('.room-picked:not([hidden])')){clearRoomItem();return true;}
   if(!dialog.open){setVisit(false);return true;}
@@ -1259,11 +1370,24 @@ document.addEventListener('click',async e=>{
   const {act,id,value}=button.dataset;
   if(studio&&!localWeather.view().ready){refreshRoomWeather();return;}
   if(studio&&act.startsWith('studio-')){
+    if(['studio-water-add','studio-feed','studio-tank-film','studio-siphon','studio-sand-tools','studio-filter-tools','studio-tank-tools'].includes(act))
+      tankToolSource=modalKind==='tank-tools'?'tank-tools':act==='studio-tank-tools'&&modalKind==='room-care'?'room-care':'';
     if(act==='studio-funds')modal('funds',modalHeading('Wallet','Ví phòng nuôi',`<strong>${money(state.balance)}</strong><br>Ví luôn đầy để bạn thử mọi cách bố trí và nuôi cá.`));
     if(act==='studio-menu')modal('menu',studioControls(soundOn,volume,img('goldfish')));
     if(act==='studio-jump')jumpStudioCare(value);
     if(act==='studio-group'){studioGroup=id;renderStudioCare();}
     if(act==='studio-room-care'){openRoomCare();return;}
+    if(act==='studio-tank-tools'){showTankTools();return;}
+    if(Object.hasOwn(toolsForTank,act)){toolsForTank[act]();return;}
+    if(act==='studio-filter-care'){
+      const draft=readFilterDraft($('#studio-filter-form')),{tank,filter}=draft;
+      await perform(async()=>{
+        if(value==='rinse')await game.rinseFilter(tank,filter);
+        else await game.setPump(value==='on',tank,filter);
+        showFilterTools(draft);
+      });
+      return;
+    }
     if(act==='studio-water-add'){showWaterPour();return;}
     if(act==='studio-weather'){showRoomWeather();return;}
     if(act==='studio-tank-film'){showTankFilm();return;}
@@ -1314,7 +1438,10 @@ document.addEventListener('click',async e=>{
       return;
     }
     if(act==='studio-setup'||act==='studio-move'){
-      const source=modalKind==='room-stock'?'stock':modalKind==='studio-feed'?'feed':'room';
+      if(act==='studio-setup'&&id===siphonItem.id){tankToolSource='';showSiphon();return;}
+      if(act==='studio-setup'&&id==='matrix'&&state.filterId){tankToolSource='';showFilterTools();return;}
+      const source=['studio-sand-tools','studio-filter-tools','tank-tools'].includes(modalKind)?modalKind:
+        modalKind==='room-stock'?'stock':modalKind==='studio-feed'?'feed':'room';
       setup.open(id,act==='studio-move',button.dataset.key||id,source);
     }
     if(act==='studio-commit')await perform(()=>setup.commit());
@@ -1342,7 +1469,11 @@ document.addEventListener('click',async e=>{
     controls.innerHTML=specimenFlowButton(flow);
   }
   if(act==='preview-matrix')showInspect(id,value==='1');
-  if(act==='buy')renderBuyDialog(id);
+  if(act==='buy'){
+    if(studio&&Object.hasOwn(toolsForTank,modalKind))toolBuyReturn={kind:modalKind,
+      draft:modalKind==='studio-filter-tools'?readFilterDraft($('#studio-filter-form')):null};
+    renderBuyDialog(id);
+  }
   if(act==='close'){if(!backInRoom())dialog.close();}
   if(act==='preset'){$('#amount').value=num(Number(value));previewDeposit();$('#amount').focus();}
   if(act==='expand')toggleExpand();
@@ -1384,9 +1515,11 @@ document.addEventListener('click',async e=>{
     if(studio){
       const count=Number($('#studio-buy-count')?.value??1);
       await game.buyStock(id,count);
-      if(immersive&&shoppingInRoom&&roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
-      else if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}
-      else dialog.close();
+      if(!returnFromToolBuy()){
+        if(immersive&&shoppingInRoom&&roomShopReturn==='feed'){shoppingInRoom=false;showStudioFeed();}
+        else if(immersive){inventoryTab='stored';roomStockFilter='all';openRoomStock();}
+        else dialog.close();
+      }
       const item=items[id];
       showToast(`Đã thêm ${num(count)}${item.kind==='substrate'?' bịch ':' × '}${item.name.toLowerCase()} vào kho.`);return;
     }
@@ -1463,6 +1596,8 @@ async function handleHabitat(button){
   showToast('Đã cập nhật '+(demo?'hồ mẫu.':'hồ của bạn.'));
 }
 document.addEventListener('change',e=>{
+  if(e.target.form?.id==='studio-filter-form'){updateFilterDraft(e.target.form);return;}
+  if(e.target.form?.id==='studio-siphon-form'){updateSiphon(e.target.form);return;}
   if(studio&&e.target.id==='studio-volume'){
     updateVolume(e.target.valueAsNumber);saveVolume();
     if(soundOn!==(volume>0))perform(()=>changeSound(volume>0));
@@ -1507,6 +1642,21 @@ document.addEventListener('change',e=>{
   });
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='studio-filter-form'){
+    e.preventDefault();
+    const form=e.target,{tank,filter}=form.dataset;
+    void perform(async()=>{
+      await game.setFilterChambers(tank,filter,draftChambers(form),draftChambers(form,true));
+      showFilterTools();showToast('Đã lưu ngăn lọc.');
+    });
+    return;
+  }
+  if(e.target.id==='studio-siphon-form'){
+    e.preventDefault();
+    const {tank}=e.target.dataset,percent=Number(e.target.elements.percent.value);
+    void perform(async()=>{await game.siphon(tank,percent);showSiphon();showToast('Đã hút cặn và rút nước khỏi hồ.');});
+    return;
+  }
   if(e.target.id==='studio-water-pour'){
     e.preventDefault();
     const form=e.target,room=form.dataset.room;
@@ -1514,7 +1664,8 @@ document.addEventListener('submit',e=>{
     perform(async()=>{
       await game.habitat('addWaterLitres',{litres,source},room);
       const pour=state.tanks[room].ecology.upkeep.lastPour;
-      dialog.close();
+      if(tankToolSource==='tank-tools'){tankToolSource='';showTankTools();}
+      else dialog.close();
       showToast('Đã châm '+litresLabel(pour.litres)+(pour.spilled>0?' · Tràn '+litresLabel(pour.spilled):'')+'.');
     });
     return;
@@ -1523,11 +1674,15 @@ document.addEventListener('submit',e=>{
     e.preventDefault();
     const form=e.target,fields=new FormData(form),action=form.dataset.workshop;
     let value=fields.get('value');
-    if(action==='setMediaPack')value=fields.getAll('media').filter(id=>id!=='none');
     if(action==='setPumpSpec')value={type:fields.get('type'),turnover:Number(fields.get('turnover')),speed:Number(fields.get('speed'))};
     if(action==='setPipePart')value={mm:Number(fields.get('mm')),part:fields.get('part'),open:Number(fields.get('open'))};
     if(action==='setChiller'||action==='setHeater')value=value==='off'?null:Number(value);
-    perform(()=>game.habitat(action,value,state.activeTankId));
+    const draft=modalKind==='studio-filter-tools'?readFilterDraft($('#studio-filter-form')):null;
+    perform(async()=>{
+      if(draft&&state.tanks[draft.tank]?.filterId!==draft.filter)throw new Error('Bộ lọc đang lắp đã thay đổi.');
+      await game.habitat(action,value,draft?.tank??state.activeTankId);
+      if(draft){showFilterTools(draft);showToast('Đã lưu cài đặt bộ lọc.');}
+    });
     return;
   }
   e.preventDefault();
@@ -1551,11 +1706,25 @@ document.addEventListener('submit',e=>{
   });
   if(e.target.id==='goal-form')perform(async()=>{await game.setGoal($('#goal-name').value,parseAmount($('#goal-amount').value));dialog.close();showToast('Đã lưu mục tiêu tiết kiệm.');});
 });
-dialog.addEventListener('cancel',e=>{if(immersive&&studio){e.preventDefault();backInRoom();}});
-dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(!backInRoom())dialog.close();}}});
+dialog.addEventListener('cancel',e=>{if(studio&&backInRoom())e.preventDefault();});
+let backdropPressed=false;
+function onBackdrop(e){
+  const rect=dialog.getBoundingClientRect();
+  return e.target===dialog&&(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom);
+}
+dialog.addEventListener('pointerdown',e=>{backdropPressed=onBackdrop(e);});
+dialog.addEventListener('pointercancel',()=>{backdropPressed=false;});
+dialog.addEventListener('click',e=>{
+  // Tapping an object can open the sheet on pointerup, before its click arrives.
+  const dismiss=backdropPressed&&onBackdrop(e);
+  backdropPressed=false;
+  if(dismiss&&!backInRoom())dialog.close();
+});
 dialog.addEventListener('close',()=>{
   if(dialog.open)return;
+  backdropPressed=false;
   viewer?.dispose();viewer=null;modalKind='';recoveryJson=null;
+  toolBuyReturn=null;tankToolSource='';
   previewSound=null;syncWaterSound();
   document.body.classList.remove('has-dialog');aquarium?.setPaused(weatherLocked||document.hidden||studio&&route!=='ho-ca');
   syncRoomPresentation();

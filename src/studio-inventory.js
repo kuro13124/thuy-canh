@@ -40,6 +40,7 @@ export function stockOrder(state,id,quantity=1) {
 export function placementIssue(state,id,target,options={},position,preview=true,legacyRoom=false) {
   const item=studioItem(id);
   if(!item||!(state.inventory[id]>0))return 'Vật phẩm không còn trong kho.';
+  if(item.action==='siphon')return 'Dùng bộ hút cặn từ bảng thao tác của hồ.';
   if(!options||typeof options!=='object'||Array.isArray(options))return 'Tùy chọn bố trí không hợp lệ.';
   const allowed=item.kind==='fish'?['sex','inBag','quarantine','expectedRisks','quantity']:item.kind==='media'?['filterId']:item.action==='insertRootTab'?['patchKey']:item.action==='buyFood'?['quantity']:item.kind==='substrate'?['coverage','points']:[];
   if(Object.keys(options).some(key=>!allowed.includes(key)))return 'Tùy chọn không thuộc vật phẩm này.';
@@ -169,6 +170,8 @@ export function recoverFromTank(state,id,target) {
   }else if(Object.hasOwn(tank.filters,id)){
     if(tank.filterId===id&&tank.fish.length>tankCapacity(tank,null))throw new Error('Chuyển bớt cá hoặc lắp lọc khác trước khi tháo.');
     if(tank.filters[id])state.inventory.matrix=(state.inventory.matrix||0)+tank.filters[id];
+    const chambers=tank.workshop?.filters?.[id]?.chambers;
+    if(chambers)for(let i=0;i<chambers.length;i++)if(chambers[i]==='matrix')chambers[i]=null;
     if(tank.filterId===id)tank.filterId=null;
     delete tank.filters[id];delete tank.environment.water.gear[id];
   }else throw new Error('Vật phẩm không có trong hồ hoặc không thể thu lại.');

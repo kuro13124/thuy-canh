@@ -305,6 +305,9 @@ export function mountStudioRoom(container,options){
         }
         if(!roomId||!picked)continue;
         if(material?.transparent&&material.opacity<.35){glass??={picked,roomId};continue;}
+        if(glass&&glass.picked.pick===glass.roomId&&(roomId!==glass.roomId||object.userData.sandBed)){
+          activate(glass.picked,glass.roomId);return true;
+        }
         activate(picked,roomId);return true;
       }
       if(glass){activate(glass.picked,glass.roomId);return true;}
@@ -312,6 +315,9 @@ export function mountStudioRoom(container,options){
     }finally{stage.scene.userData.poseForDraw(false);}
   }
   function activate(picked,id){
+    if(state.tanks?.[id]&&(picked.pick===id||state.tanks[id].filterId===picked.pick)){
+      options.onItemClick?.(picked.pick,picked.instanceKey,id);return;
+    }
     if(state.tanks?.[id]&&id!==state.activeTankId){options.onSelectTank?.(id);return;}
     if(picked.pick==='nursery')options.onFryClick?.();
     else if(studioItem(picked.pick)?.kind==='fish')options.onFishClick?.(picked.pick,picked.index,state.tanks[id]?.ecology?.breeding?.sexes?.[picked.index]);

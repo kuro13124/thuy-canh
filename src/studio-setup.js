@@ -15,8 +15,7 @@ const cornerNames={frontLeft:'trước trái',frontRight:'trước phải',backR
 const kindIcons={stand:'Layers',tank:'Box',plant:'Sprout',lamp:'Sun',filter:'Waves',media:'Layers',fish:'Fish',rock:'Shell',substrate:'Layers'};
 const symbol=item=>item.icon||kindIcons[item.kind];
 const isFurniture=item=>item?.kind==='tank'||item?.kind==='stand';
-const fixedFixtures=new Set(['supply_heater','supply_skimmer','supply_airpump','supply_cave']);
-const spatial=item=>canPositionItem(item.id)||item.kind==='filter'||item.kind==='media'||fixedFixtures.has(item.id);
+const spatial=item=>canPositionItem(item.id);
 const stockKinds={tank:'Hồ cá',stand:'Kệ đỡ',fish:'Cá nước ngọt',plant:'Cây thủy sinh',filter:'Máy lọc',media:'Vật liệu lọc',lamp:'Đèn',rock:'Đá trang trí',substrate:'Nền cát',supply:'Vật tư'};
 export function itemType(item,state){
   const partial=state?.sandRemainders?.[item.id];

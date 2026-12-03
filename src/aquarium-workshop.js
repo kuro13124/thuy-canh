@@ -32,6 +32,16 @@ export function temperatureBand(id){
   return warm.has(id)?[25,29]:[22,28];
 }
 export function gearSettings(tank){return tank.workshop?.filters?.[tank.filterId];}
+export function filterChambers(tank,filterId,capacity){
+  const setup=tank.workshop?.filters?.[filterId];
+  const current=setup?.chambers??[...Array(tank.filters[filterId]||0).fill('matrix'),...(setup?.media??[])];
+  return Array.from({length:capacity},(_,i)=>current[i]??null);
+}
+export function addMatrixToChambers(tank){
+  const chambers=gearSettings(tank)?.chambers;
+  const slot=chambers?.indexOf(null)??-1;
+  if(slot>=0)chambers[slot]='matrix';
+}
 export function thermalGoal(tank,ambient){
   const room=ambient??climateBands[tank.workshop?.climate]??22;
   const heated=Math.max(room,tank.upkeep.heaterTarget??room);
@@ -133,6 +143,7 @@ export function applyWorkshop(tank,action,value,time,mediaSlots){
         const filter=getFilter(tank);
         const changed=JSON.stringify(filter.media)!==JSON.stringify(value);
         filter.media=[...value];
+        delete filter.chambers;
         if(changed){const gear=tank.environment.water.gear[tank.filterId];if(gear)gear.bio*=.82;}
         return;
       }

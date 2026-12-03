@@ -245,6 +245,33 @@
 .studio .window-landscapes button[aria-pressed=true]{background:#ccedf1;color:#153747;border-color:#f5fcff}
 .studio .weather-modal .workshop-form{margin-bottom:4px}
 .studio .weather-modal small{color:var(--muted,#c3d2dc)}
+.studio .filter-workbench-modal{width:min(830px,calc(100% - 24px));background:#1b3146f5}
+.studio .filter-workbench-modal .modal-shell{padding:0}
+.studio .filter-workbench-modal .modal-close{z-index:2;background:#1b3146ef}
+.studio .filter-workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,1fr)}
+.studio #filter-workbench-model{height:auto;min-height:300px;background:radial-gradient(ellipse at 50% 45%,#315a6d,#13293d 78%)}
+.studio .filter-workbench-controls{padding:16px;min-width:0}
+.studio .filter-workbench .room-care-head{padding-left:0;padding-right:36px}
+.studio .filter-chambers{display:grid;gap:4px;margin-bottom:8px}
+.studio .filter-chambers .setup-field{gap:8px;margin:0}
+.studio .filter-chambers select{width:72%;max-width:none}
+.studio .filter-workbench-controls .life-actions{margin-top:9px}
+.studio .filter-settings{margin-top:10px}
+.studio .filter-settings summary{width:fit-content;min-height:40px;align-content:center;cursor:pointer}
+.studio .filter-settings .workshop-form{margin-bottom:8px}
+.studio .filter-workbench .form-error:empty{display:none}
+.studio .tool-sheet .equipment-choices{display:grid;gap:8px}
+.studio .tool-sheet :is(.primary,.small-button){min-height:44px}
+.studio .tool-sheet .modal-heading{margin-bottom:12px}
+.studio #studio-siphon-form button{margin-top:8px}
+@media(orientation:landscape){
+  .studio #filter-workbench-model{height:min(445px,calc(100dvh - 28px));min-height:0}
+  .studio .filter-workbench-controls{max-height:min(445px,calc(100dvh - 28px));overflow:auto;overscroll-behavior:contain}
+}
+@media(orientation:portrait){
+  .studio .filter-workbench{grid-template-columns:1fr}
+  .studio #filter-workbench-model{height:clamp(165px,29dvh,255px);min-height:0}
+}
 .studio dialog.film-modal {
   width:min(365px,calc(100% - 24px));color:#edf8fc;
   background:linear-gradient(154deg,#39556cf7,#1b3146f5);border-color:#e5f7ff54;

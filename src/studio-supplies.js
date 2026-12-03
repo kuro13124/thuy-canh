@@ -22,9 +22,13 @@ const flavored=Object.entries(diets).map(([diet,spec])=>Object.freeze({
     'Gói 12 phần. '+(spec.predator?'Ưu tiên cá săn mồi.':spec.mode==='sinking'?'Chìm xuống cho cá tầng đáy.':'Cho ăn theo cỡ miệng và tầng bơi.'),
   kind:'supply',color:'slate',name:spec.name,price:spec.price
 }));
+export const siphonItem=Object.freeze({
+  id:'supply_siphon',kind:'supply',action:'siphon',name:'Bộ hút cặn',icon:'Droplet',color:'slate',price:45000,
+  description:'Ống siphon dùng nhiều lần để đưa cặn đáy và nước bẩn ra khỏi hồ.'
+});
 export const studioSupplies=Object.freeze([...products.map(([id,action,icon,description,value])=>
   Object.freeze({id,action,icon,description,value,kind:'supply',color:'slate',
-    get name(){return equipmentNames[value??action];},get price(){return carePrice(action,value);}})),...flavored]);
+    get name(){return equipmentNames[value??action];},get price(){return carePrice(action,value);}})),...flavored,siphonItem]);
 export const studioSuppliesById=Object.freeze(Object.fromEntries(studioSupplies.map(item=>[item.id,item])));
 export const supplyForCare=(action,value)=>studioSupplies.find(item=>item.action===action&&(action!=='buyFood'||item.value===value))??null;
 

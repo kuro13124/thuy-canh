@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameStore} from '../src/game.js';
+import {filterChambers} from '../src/aquarium-workshop.js';
 
 const hour=3_600_000;
 function fixture(){
@@ -29,6 +30,52 @@ test('studio tank variants and individual filter settings survive ledger replay'
   await assert.rejects(care('setPipePart',{part:'valve',mm:15,open:50}));
   await assert.rejects(care('setMediaPack',Array(9).fill('wool')));
   assert.deepEqual(reopen().getState().tanks[id].workshop,g.getState().tanks[id].workshop);
+});
+
+test('filter compartments retain empty slots and account for Matrix when saved, reopened and recovered',async()=>{
+  const {game:g,buy,id,reopen}=fixture();
+  await buy(id);
+  await buy('canister');
+  await g.habitat('setMediaPack',['wool'],id);
+  await buy('matrix');
+  const initial=['matrix','wool',null,null],next=['wool',null,'matrix','lava'];
+  const slots=(store=g)=>filterChambers(store.getState().tanks[id],'canister',4);
+  assert.deepEqual(slots(),initial);
+  await assert.rejects(g.setFilterChambers(id,'canister',['matrix','matrix',null,null],initial),/Kho chưa đủ/);
+  await g.setFilterChambers(id,'canister',next,initial);
+  assert.deepEqual(slots(reopen()),next);
+  assert.equal(g.getState().inventory.matrix,undefined);
+  await assert.rejects(g.setFilterChambers(id,'canister',initial,initial),/đã thay đổi/);
+  await g.buyStock('matrix',1);
+  await g.placeFromInventory('matrix',id);
+  assert.deepEqual(slots(),['wool','matrix','matrix','lava']);
+  await g.recoverItem('canister',id);
+  assert.equal(g.getState().inventory.matrix,2);
+  await g.placeFromInventory('canister',id);
+  assert.deepEqual(slots(reopen()),['wool',null,null,'lava']);
+});
+
+test('siphoning requires the reusable tool and removes sediment with tank water',async()=>{
+  const {game:g,buy,id,wait,reopen}=fixture();
+  await buy(id);
+  await buy('goldfish',{inBag:false});
+  await buy('supply_diet_fine');
+  await g.feedSpoons(8,id);
+  wait(.2);
+  await g.habitat('addWaterLitres',{litres:100,source:'ro'},id);
+  const before=g.getState().ecology;
+  assert.ok(before.waste>0||before.husbandry.canSkim);
+  await assert.rejects(g.siphon(id,10),/hút cặn/);
+  await g.buyStock('supply_siphon',1);
+  await g.siphon(id,10);
+  await g.siphon(id,25);
+  const after=reopen().getState();
+  assert.equal(after.inventory.supply_siphon,1);
+  assert.ok(after.ecology.waste<before.waste||!after.ecology.husbandry.canSkim);
+  assert.equal(after.ecology.upkeep.levelPercent,67.5);
+  await g.siphon(id,25);
+  assert.equal(g.getState().ecology.upkeep.levelPercent,65);
+  await assert.rejects(g.siphon(id,25),/châm nước/);
 });
 
 test('climate affects fish appetite and a chiller corrects a hot tank while preserving its fish',async()=>{

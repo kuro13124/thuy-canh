@@ -205,26 +205,39 @@ function instance(item,onLoad,onError,sex) {
   return obj;
 }
 
-function mediaRack(filter,count,onError) {
+function mediaRack(filter,count,onError,showCompartments=false) {
   const socket=filter.model.getObjectByName('MediaSocket');
   if(!socket)throw new Error('Thiếu khoang Matrix trong '+filter.item.name);
   const slots=filter.item.mediaSlots;
   const {mediaWidth:w,mediaHeight:h,mediaDepth:d}=socket.userData;
   if(!(w>0 && h>0 && d>0))throw new Error('Kích thước khoang Matrix không hợp lệ.');
-  const pieces=[];
+  const pieces=new Map();
+  let grid={cell:0,x:1,y:1,z:1};
+  for(let x=1;x<=slots;x++)for(let y=1;y<=slots;y++){
+    const z=Math.ceil(slots/(x*y)),cell=Math.min(w/x,h/y,d/z);
+    if(cell>grid.cell||cell===grid.cell&&x*y*z<grid.x*grid.y*grid.z)grid={cell,x,y,z};
+  }
+  const {x,y,z}=grid,width=w/x,height=h/y,depth=d/z;
+  function compartment(i){
+    const col=i%x,row=Math.floor(i/x)%z,tier=Math.floor(i/(x*z));
+    return vec(-w/2+(col+.5)*width,tier*height,d/2-(row+.5)*depth);
+  }
+  const guides=new THREE.Group();
+  if(showCompartments){
+    const box=new THREE.BoxGeometry(width*.91,height*.91,depth*.91);
+    const geometry=new THREE.EdgesGeometry(box);box.dispose();
+    const wire=new THREE.LineBasicMaterial({color:0xa0dae1,transparent:true,opacity:.72});
+    for(let i=0;i<slots;i++){
+      const guide=new THREE.LineSegments(geometry,wire);
+      guide.position.copy(compartment(i));guide.position.y+=height/2;guides.add(guide);
+    }
+    socket.add(guides);
+  }
   function place(piece,i) {
     const size=piece.base.size;
-    let best={scale:0,x:1,y:1,z:1};
-    for(let x=1;x<=slots;x++)for(let y=1;y<=slots;y++){
-      const z=Math.ceil(slots/(x*y));
-      const scale=Math.min(w/(x*size.x),h/(y*size.y),d/(z*size.z));
-      if(scale>best.scale)best={scale,x,y,z};
-    }
-    const col=i%best.x,row=Math.floor(i/best.x)%best.z,tier=Math.floor(i/(best.x*best.z));
-    const c=piece.base.box.getCenter(vec()), s=best.scale*.955;
+    const c=piece.base.box.getCenter(vec()),s=.92*Math.min(width/size.x,height/size.y,depth/size.z);
     piece.group.scale.setScalar(s);
-    piece.group.position.set(-w/2+(col+.5)*w/best.x-c.x*s,tier*h/best.y-piece.base.box.min.y*s,
-      d/2-(row+.5)*d/best.z-c.z*s);
+    piece.group.position.copy(compartment(i)).sub(vec(c.x,piece.base.box.min.y,c.z).multiplyScalar(s));
   }
   function specimen(kind){
     const group=new THREE.Group();
@@ -246,22 +259,23 @@ function mediaRack(filter,count,onError) {
     const box=new THREE.Box3().setFromObject(group,true);
     return {group,base:{box,size:box.getSize(vec())},dispose(){group.removeFromParent();releaseResources(group);}};
   }
-  function sync(n,additional=[]) {
+  function sync(n,additional=[],chambers) {
     n=clamp(Math.floor(n)||0,0,slots);
-    const sequence=[...Array(n).fill('matrix'),...additional].slice(0,slots);
-    const firstChanged=pieces.findIndex((piece,i)=>piece.kind!==sequence[i]);
-    if(firstChanged>=0)while(pieces.length>firstChanged)pieces.pop().dispose();
-    while(pieces.length<sequence.length) {
-      const index=pieces.length;
-      const kind=sequence[index],part=kind==='matrix'?instance(itemsById.matrix,p=>place(p,index),onError):specimen(kind);
+    const sequence=chambers??[...Array(n).fill('matrix'),...additional];
+    for(let index=0;index<slots;index++){
+      const kind=sequence[index],previous=pieces.get(index);
+      if(previous?.kind===kind)continue;
+      if(previous){previous.dispose();pieces.delete(index);}
+      if(!kind)continue;
+      const part=kind==='matrix'?instance(itemsById.matrix,p=>place(p,index),onError):specimen(kind);
       part.kind=kind;
-      pieces.push(part);socket.add(part.group);
+      pieces.set(index,part);socket.add(part.group);
       if(part.base)place(part,index);
     }
   }
   sync(count);
-  return {sync,get ready(){return Promise.all(pieces.map(piece=>piece.ready));},
-    dispose(){while(pieces.length)pieces.pop().dispose();}};
+  return {sync,get ready(){return Promise.all(Array.from(pieces.values(),piece=>piece.ready));},
+    dispose(){for(const piece of pieces.values())piece.dispose();pieces.clear();removeGenerated(guides);}};
 }
 
 function screen(container,viewer) {
@@ -1087,7 +1101,8 @@ export function mountAquarium(container,options={}) {
       box.union(fb);
       if(flow.fixed.children.length)box.expandByObject(flow.fixed,true);
       if(!filter.media)filter.media=mediaRack(filter,state.matrixCount,error);
-      filter.media.sync(state.matrixCount,state.ecology?.workshop?.filter?.media);
+      const media=state.ecology?.workshop?.filter;
+      filter.media.sync(state.matrixCount,media?.media,media?.chambers);
       filter.media.ready.then(()=>stage?.invalidate());
     }
     equipmentFrame=box;placeFixture();frameEquipment(reset);
@@ -1254,7 +1269,8 @@ export function mountAquarium(container,options={}) {
       if(inside)refreshFilter();
     } else if(filter?.media){
       if(filter.mountX!==positionOf(state,filterId)?.x)refreshFilter(false);
-      filter.media.sync(state.matrixCount,state.ecology?.workshop?.filter?.media);filter.media.ready.then(()=>stage?.invalidate());
+      const media=state.ecology?.workshop?.filter;
+      filter.media.sync(state.matrixCount,media?.media,media?.chambers);filter.media.ready.then(()=>stage?.invalidate());
       if(flow&&(inside.surface!==previousSurface||JSON.stringify(beforePipe)!==JSON.stringify(state.ecology?.workshop?.filter?.pipe))){
         removeGenerated(flow.group);
         flow=createFilterFlow(filter,inside,state.flowPercent,state.ecology?.workshop?.filter);stage.scene.add(flow.group);
@@ -1313,13 +1329,35 @@ export function mountAquarium(container,options={}) {
     setPaused(v){paused=Boolean(v);stage?.setPaused(paused);},dispose(){if(!alive)return;alive=false;if(backup)backup.dispose();else release();host.remove();}};
 }
 
-export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,flowPercent=100,lampLevel=100,sex,withStand=true,blackFilm=0}={}) {
+export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,flowPercent=100,lampLevel=100,sex,withStand=true,blackFilm=0,filterChambers}={}) {
   const host=screen(container,true);
   let stage=null,object=null,stand=null,flow=null,film=null,closed=false,elapsed=0;
   const clock={value:0};
+  const housingMaterials=new Map();
+  function releaseHousing(){
+    for(const material of housingMaterials.values())material.dispose();
+    housingMaterials.clear();
+  }
+  function showCompartments(model){
+    function translucent(material){
+      const opacity={'Graphite injection-moulded ABS':.18,'Smoked inspection panel':.09}[material.name];
+      if(!opacity)return material;
+      if(!housingMaterials.has(material)){
+        const shell=material.clone();
+        shell.transparent=true;shell.opacity=opacity;shell.depthWrite=false;shell.forceSinglePass=true;
+        housingMaterials.set(material,shell);
+      }
+      return housingMaterials.get(material);
+    }
+    model.traverse(node=>{
+      if(!node.isMesh)return;
+      node.material=Array.isArray(node.material)?node.material.map(translucent):translucent(node.material);
+      if([].concat(node.material).every(material=>material.transparent))node.castShadow=false;
+    });
+  }
   function photo(reason){
     removeGenerated(film?.group);film=null;
-    object?.dispose();stand?.dispose();object=stand=null;flow=null;stage?.dispose();stage=null;
+    object?.dispose();stand?.dispose();releaseHousing();object=stand=null;flow=null;stage?.dispose();stage=null;
     host.replaceChildren();
     const img=new Image();img.src=item.kind==='tank'&&withStand?asset(tankSetImage(item.id)):thumbnail(item.id);img.alt=item.name;
     img.style.cssText='position:absolute;inset:11%;width:78%;height:78%;object-fit:contain;';host.append(img);
@@ -1356,13 +1394,16 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
   }else object=instance(item,o=>{
     if(item.kind==='tank'&&withStand){showTankSet();return;}
     loading.remove();
-    const direction=item.kind==='fish'?vec(.11,.07,1):item.kind==='lamp'?vec(.50,.16,1):vec(.42,.25,1);
+    const direction=filterChambers?vec(.37,.62,1):item.kind==='fish'?vec(.11,.07,1):item.kind==='lamp'?vec(.50,.16,1):vec(.42,.25,1);
     if(item.kind==='lamp')powerFixture(o.emitters,item.tint,lampLevel);
     const frame=o.base.box.clone();
     if(item.kind==='filter'){
-      o.media=mediaRack(o,matrixCount,error);
-      flow=createFilterFlow(o,null,flowPercent);stage.scene.add(flow.group);
-      if(flow.fixed.children.length)frame.expandByObject(flow.fixed,true);
+      o.media=mediaRack(o,matrixCount,error,Boolean(filterChambers));
+      if(filterChambers){showCompartments(o.model);o.media.sync(0,[],filterChambers);}
+      else{
+        flow=createFilterFlow(o,null,flowPercent);stage.scene.add(flow.group);
+        if(flow.fixed.children.length)frame.expandByObject(flow.fixed,true);
+      }
     }
     if(item.kind==='tank'){
       const space=interior(o);
@@ -1380,7 +1421,11 @@ export function mountItemViewer(container,item,{onError,matrixCount=0,onReady,fl
     elapsed+=dt*(reducedMotion()?(item.kind==='fish'?0:.20):1);
     clock.value=elapsed;if(object)object.clock.value=elapsed;flow?.step(dt);
   });
-  return {dispose(){if(closed)return;closed=true;removeGenerated(film?.group);object?.dispose();stand?.dispose();stage?.dispose();host.remove();},
+  return {dispose(){if(closed)return;closed=true;removeGenerated(film?.group);object?.dispose();stand?.dispose();releaseHousing();stage?.dispose();host.remove();},
+    setChambers(chambers){
+      filterChambers=chambers;object?.media?.sync(0,[],chambers);
+      object?.media?.ready.then(()=>stage?.invalidate());stage?.invalidate();
+    },
     setFlowPercent(value){flowPercent=value;flow?.setPercent(value);stage?.invalidate();},
     setLampLevel(value){lampLevel=value;if(item.kind==='lamp')powerFixture(object?.emitters,item.tint,value);stage?.invalidate();},
     zoom(d){stage?.zoom(d);},resetView(){stage?.reset();}};
