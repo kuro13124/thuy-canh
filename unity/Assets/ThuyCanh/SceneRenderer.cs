@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace ThuyCanh.UnityGame
 {
@@ -13,12 +14,15 @@ namespace ThuyCanh.UnityGame
         {
             public readonly Mesh Mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
             public int[] Slots;
+            public int Version;
         }
         private sealed class RenderItem
         {
             public int Geometry;
             public Material[] Materials;
             public Matrix4x4 Matrix;
+            public Bounds WorldBounds;
+            public int BoundsVersion;
             public Matrix4x4[][] Instances;
             public MaterialPropertyBlock[] InstanceColors;
         }
@@ -29,11 +33,18 @@ namespace ThuyCanh.UnityGame
         private int reported;
         private bool frame;
         private AndroidJavaClass link;
+        private UniversalRenderPipelineAsset pipeline;
+        private static readonly float[] RenderScales = { .64f, .74f, .85f, 1f };
+        private int quality = 2;
+        private int sampledFrames, delayedFrames;
+        private float sampleTime;
+        private double cameraTime;
         private readonly Dictionary<int, Geometry> meshes = new Dictionary<int, Geometry>();
         private readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
-        private readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+        private readonly Dictionary<(int, int), Material> materials = new Dictionary<(int, int), Material>();
         private readonly Dictionary<int, RenderItem> objects = new Dictionary<int, RenderItem>();
         private readonly Vector4[] lightPositions = new Vector4[4], lightColors = new Vector4[4];
+        private readonly Plane[] frustum = new Plane[6];
 
         private void Awake()
         {
@@ -41,7 +52,9 @@ namespace ThuyCanh.UnityGame
             view.enabled = false;
             shader = Resources.Load<Shader>("ThuyCanhSurface");
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 30;
+            Application.targetFrameRate = 60;
+            pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (pipeline) pipeline.renderScale = RenderScales[quality];
             if (Application.platform == RuntimePlatform.Android) link = new AndroidJavaClass(JavaHost);
             RenderPipelineManager.endCameraRendering += FrameRendered;
         }
@@ -50,7 +63,7 @@ namespace ThuyCanh.UnityGame
         {
             if (link != null)
             {
-                float deadline = Time.realtimeSinceStartup + .009f;
+                float deadline = Time.realtimeSinceStartup + (frame ? .003f : .008f);
                 for (int n = 0; n < 36; n++)
                 {
                     string message = link.CallStatic<string>("nextPacket");
@@ -59,11 +72,28 @@ namespace ThuyCanh.UnityGame
                     catch (Exception error) { Debug.LogWarning("Thủy Cảnh 3D: " + error.Message); }
                     if (Time.realtimeSinceStartup >= deadline) break;
                 }
+                string latestView = link.CallStatic<string>("nextView");
+                if (!string.IsNullOrEmpty(latestView))
+                {
+                    var camera = JsonUtility.FromJson<ViewPacket>(latestView);
+                    if (camera.epoch == epoch && frame) ApplyCamera(camera.camera, camera.cameraTime);
+                }
             }
             if (!frame) return;
+            TrackRenderingSpeed();
+            GeometryUtility.CalculateFrustumPlanes(view, frustum);
             foreach (var item in objects.Values)
             {
                 if (!meshes.TryGetValue(item.Geometry, out var geometry)) continue;
+                if (item.Instances == null)
+                {
+                    if (item.BoundsVersion != geometry.Version)
+                    {
+                        item.WorldBounds = TransformBounds(geometry.Mesh.bounds, item.Matrix);
+                        item.BoundsVersion = geometry.Version;
+                    }
+                    if (!GeometryUtility.TestPlanesAABB(frustum, item.WorldBounds)) continue;
+                }
                 for (int i = 0; i < geometry.Slots.Length; i++)
                 {
                     Material material = item.Materials[Mathf.Min(geometry.Slots[i], item.Materials.Length - 1)];
@@ -83,6 +113,26 @@ namespace ThuyCanh.UnityGame
                     }
                 }
             }
+        }
+
+        private void TrackRenderingSpeed()
+        {
+            if (!pipeline) return;
+            float duration = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            sampleTime += duration;
+            sampledFrames++;
+            if (duration > .024f) delayedFrames++;
+            if (sampleTime < 2.5f) return;
+            int next = quality;
+            if (delayedFrames * 3 > sampledFrames) next = Mathf.Max(0, quality - 1);
+            else if (delayedFrames * 15 < sampledFrames) next = Mathf.Min(RenderScales.Length - 1, quality + 1);
+            if (next != quality)
+            {
+                quality = next;
+                pipeline.renderScale = RenderScales[quality];
+            }
+            sampleTime = 0;
+            sampledFrames = delayedFrames = 0;
         }
 
         private void Receive(ScenePacket packet)
@@ -107,13 +157,7 @@ namespace ThuyCanh.UnityGame
         {
             foreach (int key in packet.removed) objects.Remove(key);
             foreach (DrawPacket change in packet.changes) objects[change.id] = BuildItem(change);
-            if (packet.camera.Length < 16) return;
-            var lens = packet.camera;
-            view.transform.SetPositionAndRotation(ReadVector(lens, 0), Quaternion.LookRotation(ReadVector(lens, 3), ReadVector(lens, 6)));
-            view.fieldOfView = Mathf.Clamp(lens[9], 1, 160);
-            view.nearClipPlane = Mathf.Max(.0001f, lens[10]);
-            view.farClipPlane = Mathf.Max(1, lens[11]);
-            view.rect = new Rect(lens[12], lens[13], lens[14], lens[15]);
+            ApplyCamera(packet.camera, packet.cameraTime);
             view.clearFlags = CameraClearFlags.Color;
             view.backgroundColor = ReadColor(packet.background);
             Shader.SetGlobalColor("_SceneFog", packet.fog.Length == 4 ? ReadColor(packet.fog) : view.backgroundColor);
@@ -136,6 +180,17 @@ namespace ThuyCanh.UnityGame
             Shader.SetGlobalVectorArray("_ScenePointColor", lightColors);
             frame = objects.Count > 0;
             view.enabled = frame;
+        }
+
+        private void ApplyCamera(float[] lens, double time)
+        {
+            if (time < cameraTime || lens == null || lens.Length < 16) return;
+            cameraTime = time;
+            view.transform.SetPositionAndRotation(ReadVector(lens, 0), Quaternion.LookRotation(ReadVector(lens, 3), ReadVector(lens, 6)));
+            view.fieldOfView = Mathf.Clamp(lens[9], 1, 160);
+            view.nearClipPlane = Mathf.Max(.0001f, lens[10]);
+            view.farClipPlane = Mathf.Max(1, lens[11]);
+            view.rect = new Rect(lens[12], lens[13], lens[14], lens[15]);
         }
 
         private void FrameRendered(ScriptableRenderContext _, Camera camera)
@@ -232,6 +287,17 @@ namespace ThuyCanh.UnityGame
             }
             if (triangles && rawNormals.Length != coordinates.Length) mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            asset.Version++;
+        }
+
+        private static Bounds TransformBounds(Bounds local, Matrix4x4 matrix)
+        {
+            var extents = local.extents;
+            var size = new Vector3(
+                Mathf.Abs(matrix.m00) * extents.x + Mathf.Abs(matrix.m01) * extents.y + Mathf.Abs(matrix.m02) * extents.z,
+                Mathf.Abs(matrix.m10) * extents.x + Mathf.Abs(matrix.m11) * extents.y + Mathf.Abs(matrix.m12) * extents.z,
+                Mathf.Abs(matrix.m20) * extents.x + Mathf.Abs(matrix.m21) * extents.y + Mathf.Abs(matrix.m22) * extents.z);
+            return new Bounds(matrix.MultiplyPoint3x4(local.center), size * 2);
         }
 
         private RenderItem BuildItem(DrawPacket packet)
@@ -263,7 +329,7 @@ namespace ThuyCanh.UnityGame
 
         private Material Surface(SurfacePacket surface, int order)
         {
-            string key = order + JsonUtility.ToJson(surface);
+            var key = (surface.key, order);
             if (materials.TryGetValue(key, out var material)) return material;
             material = new Material(shader) { enableInstancing = true };
             int mode = surface.mode switch { "unlit" => 1, "glass" => 2, "water" => 3, "sky" => 4, "effect" => 5, "shadow" => 6, _ => 0 };
@@ -319,6 +385,9 @@ namespace ThuyCanh.UnityGame
             frame = false;
             view.enabled = false;
             reported = 0;
+            cameraTime = 0;
+            sampleTime = 0;
+            sampledFrames = delayedFrames = 0;
             link?.CallStatic("rendered", 0);
             foreach (var mesh in meshes.Values) Destroy(mesh.Mesh);
             foreach (var texture in textures.Values) Destroy(texture);

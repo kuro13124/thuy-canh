@@ -13,11 +13,15 @@ import com.unity3d.player.IUnityPlayerSupport;
 import com.unity3d.player.UnityPlayerForActivityOrService;
 
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Unity draws the scene below the WebView. The WebView keeps the game's ledger and touch controls. */
 public final class UnityGameActivity extends GameActivity implements IUnityPlayerLifecycleEvents, IUnityPlayerSupport {
     private static volatile UnityGameActivity active;
     private final ConcurrentLinkedQueue<String> packets = new ConcurrentLinkedQueue<>();
+    private final AtomicInteger queued = new AtomicInteger();
+    private final AtomicReference<String> viewPacket = new AtomicReference<>();
     private volatile int epoch;
     private UnityPlayerForActivityOrService player;
 
@@ -38,7 +42,15 @@ public final class UnityGameActivity extends GameActivity implements IUnityPlaye
 
     public static String nextPacket() {
         UnityGameActivity activity = active;
-        return activity == null ? null : activity.packets.poll();
+        if (activity == null) return null;
+        String packet = activity.packets.poll();
+        if (packet != null) activity.queued.decrementAndGet();
+        return packet;
+    }
+
+    public static String nextView() {
+        UnityGameActivity activity = active;
+        return activity == null ? null : activity.viewPacket.getAndSet(null);
     }
 
     public static void rendered(int epoch) {
@@ -51,10 +63,17 @@ public final class UnityGameActivity extends GameActivity implements IUnityPlaye
 
     private final class SceneBridge {
         @JavascriptInterface public void send(String packet) {
-            if (packet != null && packet.length() < 16000000) packets.add(packet);
+            if (packet != null && packet.length() < 16000000) {
+                queued.incrementAndGet();
+                packets.add(packet);
+            }
         }
 
-        @JavascriptInterface public int pending() { return packets.size(); }
+        @JavascriptInterface public void sendView(String packet) {
+            if (packet != null && packet.length() < 2048) viewPacket.set(packet);
+        }
+
+        @JavascriptInterface public int pending() { return queued.get(); }
         @JavascriptInterface public int visibleEpoch() { return epoch; }
     }
 

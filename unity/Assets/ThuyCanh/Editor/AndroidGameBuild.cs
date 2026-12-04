@@ -23,8 +23,8 @@ namespace ThuyCanh.UnityGame
             graphics.FindProperty("m_InstancingStripping").intValue = 2; // Keep All
             graphics.ApplyModifiedPropertiesWithoutUndo();
             var settings = new SerializedObject(pipeline);
-            settings.FindProperty("m_MSAA").intValue = 2;
-            settings.FindProperty("m_RenderScale").floatValue = 1f;
+            settings.FindProperty("m_MSAA").intValue = 1;
+            settings.FindProperty("m_RenderScale").floatValue = .85f;
             settings.ApplyModifiedPropertiesWithoutUndo();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -35,13 +35,14 @@ namespace ThuyCanh.UnityGame
 
             PlayerSettings.productName = "Thủy Cảnh";
             PlayerSettings.companyName = "Thủy Cảnh";
-            PlayerSettings.bundleVersion = "4.0.0";
+            PlayerSettings.bundleVersion = "4.0.1";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "vn.thuycanh.aquarium");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
-            PlayerSettings.Android.bundleVersionCode = 27;
+            PlayerSettings.Android.bundleVersionCode = 28;
+            PlayerSettings.Android.optimizedFramePacing = true;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             EditorUserBuildSettings.buildAppBundle = false;

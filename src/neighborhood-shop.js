@@ -25,6 +25,8 @@ function shelfTile(bay,col,row,width,height,x,y,z){
 }
 export function shopDisplays(root,layout,createModel,release,captureFace){
   const planes=[],bays=[],leases=new Map();
+  const paceModelLoading=Boolean(window.AquaSaveUnity?.sendView);
+  let pendingSamples=[],nextModelLoad=0;
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});
   const checkout=new T.Mesh(new T.PlaneGeometry(counter.width,1.92),hitMaterial);
   checkout.position.set(counter.x,.96,layout.counterZ-.41);
@@ -253,7 +255,14 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
       for(const [sample,model] of leases)if(!wanted.has(sample)){
         model.dispose();leases.delete(sample);sample.live=false;sample.draw();
       }
-      for(const sample of wanted)if(!leases.has(sample))leases.set(sample,load(sample));
+      if(paceModelLoading)pendingSamples=[...wanted].filter(sample=>!leases.has(sample));
+      else for(const sample of wanted)if(!leases.has(sample))leases.set(sample,load(sample));
+    }
+    // The painted thumbnails are already visible while the nearby models load.
+    if(pendingSamples.length&&elapsed>=nextModelLoad){
+      const sample=pendingSamples.shift();
+      leases.set(sample,load(sample));
+      nextModelLoad=elapsed+.12;
     }
     if(windowSchool.length){
       windowModel.clock.value=elapsed;

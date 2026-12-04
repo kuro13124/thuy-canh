@@ -5,6 +5,7 @@ const frustum=new Frustum(),clip=new Matrix4();
 const lightPoint=new Vector3(),lightTarget=new Vector3();
 let current=null,sequence=0;
 const transparency='unity-render-through';
+const displayInterval=12,sceneInterval=29;
 
 function transparentPath(host){
   const path=[];
@@ -43,7 +44,9 @@ function imagePayload(texture){
   const context=canvas.getContext('2d');
   if(!texture.flipY){context.translate(0,canvas.height);context.scale(1,-1);}
   context.drawImage(image,0,0,canvas.width,canvas.height);
-  return canvas.toDataURL('image/png').split(',')[1];
+  const source=image.currentSrc||image.src||'';
+  const opaquePhoto=texture.colorSpace&&(/^data:image\/jpeg[,;]/i.test(source)||/\.jpe?g(?:[?#]|$)/i.test(source));
+  return canvas.toDataURL(opaquePhoto?'image/jpeg':'image/png',.9).split(',')[1];
 }
 
 function transform(node){
@@ -93,8 +96,8 @@ function eligible(host,firstPerson){
 export function unityRenderer(host,canvas,scene,camera,firstPerson){
   const native=window.AquaSaveUnity;
   if(!native?.send)return null;
-  let epoch=0,last=0,ready=false,path=[],failed=false;
-  let meshes=new Map(),textures=new Map(),draws=new Map();
+  let epoch=0,last=0,lastView=0,ready=false,path=[],failed=false;
+  let meshes=new Map(),textures=new Map(),draws=new Map(),styleIds=new Map();
   let stage;
 
   function conceal(){
@@ -141,25 +144,26 @@ export function unityRenderer(host,canvas,scene,camera,firstPerson){
   function meshId(geometry,node){
     const positions=geometry.getAttribute('position');
     if(!positions)return 0;
+    const grouped=Array.isArray(node.material)&&geometry.groups.length>0;
     const signature=[positions.version,geometry.index?.version,geometry.drawRange.start,geometry.drawRange.count].join('/');
-    const id=geometry.id+1;
-    if(meshes.get(geometry.id)===signature)return id;
+    const id=2*(geometry.id+1)+Number(grouped);
+    if(meshes.get(id)===signature)return id;
     const topology=node.isPoints?'points':node.isLineLoop?'loop':node.isLineSegments?'lines':node.isLine?'strip':'triangles';
     const index=geometry.index?Uint32Array.from(geometry.index.array):new Uint32Array();
     send({kind:'mesh',id,topology,position:attributeData(positions),normal:attributeData(geometry.getAttribute('normal')),
       uv:attributeData(geometry.getAttribute('uv')),colors:attributeData(geometry.getAttribute('color')),
       colorSize:geometry.getAttribute('color')?.itemSize??3,index:bytes64(index),
       start:geometry.drawRange.start,count:Number.isFinite(geometry.drawRange.count)?geometry.drawRange.count:-1,
-      groups:geometry.groups.map(({start,count,materialIndex})=>({start,count,materialIndex}))});
-    meshes.set(geometry.id,signature);
+      groups:grouped?geometry.groups.map(({start,count,materialIndex})=>({start,count,materialIndex})):[]});
+    meshes.set(id,signature);
     return id;
   }
 
   function activate(){
     if(current===stage)return;
     current?.leave();current=stage;
-    epoch=++sequence;meshes=new Map();textures=new Map();draws=new Map();
-    send({kind:'open'});last=0;
+    epoch=++sequence;meshes=new Map();textures=new Map();draws=new Map();styleIds=new Map();
+    send({kind:'open'});last=0;lastView=0;
   }
 
   stage={
@@ -168,31 +172,52 @@ export function unityRenderer(host,canvas,scene,camera,firstPerson){
         if(current===stage)stage.leave();
         return false;
       }
-      if(firstPerson&&current&&current!==stage&&current.modalVisible())return false;
+      if(firstPerson&&current&&current!==stage&&current.modalVisible())return current.active;
       try{
         activate();
-        if(now-last>=28&&native.pending()<10){
+        if(native.sendView&&now-lastView>=displayInterval){
+          lastView=now;
+          native.sendView(JSON.stringify({epoch,cameraTime:now,camera:captureCamera(camera,host)}));
+        }
+        if(now-last>=sceneInterval&&native.pending()<4){
           last=now;
-          const changes=[],present=new Set();
+          const changes=[],present=new Set(),styles=new Map();
           scene.updateMatrixWorld(true);
           const lens=captureCamera(camera,host);
           frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
           scene.traverseVisible(node=>{
             if(!node.geometry||!node.material||node.isSkinnedMesh)return;
             if(node.isInstancedMesh&&!node.count)return;
-            if(node.frustumCulled&&!frustum.intersectsObject(node))return;
             const list=Array.isArray(node.material)?node.material:[node.material];
             if(list.every(m=>m.visible===false||m.colorWrite===false||m.userData.unity?.hidden||m.map?.isRenderTargetTexture))return;
+            const previous=draws.get(node.id);
+            if(node.frustumCulled&&!frustum.intersectsObject(node)){
+              // Keep uploaded objects available when the faster camera stream turns back.
+              if(previous)present.add(node.id);
+              return;
+            }
             const mesh=meshId(node.geometry,node);
             if(!mesh)return;
             present.add(node.id);
-            const materials=list.map(m=>materialData(m,node));
-            const matrix=transform(node),count=node.isInstancedMesh?node.count:0;
+            const descriptors=list.map(material=>{
+              const id=2*material.id+Number(!!node.instanceColor);
+              if(!styles.has(id)){
+                const data=materialData(material,node),signature=JSON.stringify(data);
+                if(!styleIds.has(signature))styleIds.set(signature,styleIds.size+1);
+                styles.set(id,{...data,key:styleIds.get(signature)});
+              }
+              return styles.get(id);
+            });
+            const styleKey=descriptors.map(style=>style.key).join('|');
+            const matrix=node.matrixWorld.elements,count=node.isInstancedMesh?node.count:0;
             const instances=node.isInstancedMesh?node.instanceMatrix.version:-1;
-            const signature=JSON.stringify([mesh,materials,matrix,count,instances,node.instanceColor?.version,node.renderOrder]);
-            if(draws.get(node.id)===signature)return;
-            draws.set(node.id,signature);
-            changes.push({id:node.id,mesh,materials,matrix,count,order:node.renderOrder,
+            const colors=node.instanceColor?.version,order=node.renderOrder;
+            if(previous&&previous.mesh===mesh&&previous.styleKey===styleKey&&previous.count===count&&
+              previous.instances===instances&&previous.colors===colors&&previous.order===order&&
+              matrix.every((value,index)=>Math.abs(value-previous.matrix[index])<1e-6))return;
+            const pose=transform(node);
+            draws.set(node.id,{mesh,styleKey,matrix:pose,count,instances,colors,order});
+            changes.push({id:node.id,mesh,materials:descriptors,matrix:pose,count,order,
               instances:count?bytes64(node.instanceMatrix.array.subarray(0,count*16)):'',
               colors:count&&node.instanceColor?bytes64(node.instanceColor.array.subarray(0,count*3)):''});
           });
@@ -200,7 +225,7 @@ export function unityRenderer(host,canvas,scene,camera,firstPerson){
           for(const id of draws.keys())if(!present.has(id)){removed.push(id);draws.delete(id);}
           const background=scene.background?.isColor?scene.background:null;
           const fog=scene.fog;
-          send({kind:'frame',changes,removed,camera:lens,...captureLights(scene),
+          send({kind:'frame',changes,removed,camera:lens,cameraTime:now,...captureLights(scene),
             background:background?[background.r,background.g,background.b]:[.12,.22,.30],
             fog:fog?[fog.color.r,fog.color.g,fog.color.b,fog.density??0]:[]});
         }

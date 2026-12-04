@@ -1,6 +1,6 @@
 # Thủy Cảnh và AquaSave cho Android
 
-[ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.0.0/ThuyCanh.apk) là bản **4.0.0** (mã 27) của game bố trí và nuôi cá tự do (gói `vn.thuycanh.aquarium`). Bản này dựng cảnh 3D bằng Unity trên Android 8.0 trở lên với ARM64 và OpenGL ES 3.1. Bạn có thể cài đồng thời với AquaSave. Lần đầu vào phòng cần quyền vị trí gần đúng và mạng để tải thời tiết. Vào nút tùy chọn cạnh **Ví MAX** để xuất hoặc nhập bản lưu Thủy Cảnh. Để đóng gói, chạy `.\unity\build-android.ps1`. [Chi tiết bản dựng Unity](../unity/README.md)
+[ThuyCanh.apk](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.0.1/ThuyCanh.apk) là bản **4.0.1** (mã 28) của game bố trí và nuôi cá tự do (gói `vn.thuycanh.aquarium`). Bản này dựng cảnh 3D bằng Unity trên Android 8.0 trở lên với ARM64 và OpenGL ES 3.1. Bạn có thể cài đồng thời với AquaSave. Lần đầu vào phòng cần quyền vị trí gần đúng và mạng để tải thời tiết. Vào nút tùy chọn cạnh **Ví MAX** để xuất hoặc nhập bản lưu Thủy Cảnh. Để đóng gói, chạy `.\unity\build-android.ps1`. [Chi tiết bản dựng Unity](../unity/README.md)
 
 [AquaSave.apk](https://github.com/kuro13124/thuy-canh/releases/download/aquasave-v1.10.0/AquaSave.apk) là bản **1.10.0** (mã phiên bản **11**) cho Android 8.0 trở lên. Game lưu tiến trình trong vùng dữ liệu riêng của ứng dụng. Phần hồ cá 3D dùng WebGL 2 trong Android System WebView. Hãy cập nhật thành phần này nếu điện thoại sử dụng phiên bản cũ.
 

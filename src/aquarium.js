@@ -492,8 +492,8 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
     if(closed||document.hidden||!visible||(suspended&&!dirty)){last=0;return;}
     // Respond on the next display refresh during a touch edit. Idle animation
     // retains its normal cadence and paused or hidden views request no frames.
-    if(last&&now-last<24&&!(firstPerson&&dirty)){scheduleFrame();return;}
-    if(!suspended&&last&&width&&height){
+    if(last&&now-last<(unity?.active?12:24)&&!(firstPerson&&dirty)){scheduleFrame();return;}
+    if(!unity?.active&&!suspended&&last&&width&&height){
       const ratio=resolution.sample(now-last);
       if(ratio!==renderer.getPixelRatio())renderer.setDrawingBufferSize(width,height,ratio);
     }
