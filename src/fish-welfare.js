@@ -6,6 +6,7 @@ import {consumeFood} from './garden-life.js';
 import {lampLitAt} from './lighting.js';
 import {stockingIssue} from './tanks.js';
 import {diets,foodSuitability,temperatureAppetite} from './aquarium-workshop.js';
+import {nachatStockById} from './nachat-stock.js';
 
 const HOUR=3_600_000,DAY=24*HOUR;
 const hold=28*DAY;
@@ -26,7 +27,7 @@ export function startFishWelfare(tank) {
 }
 
 function feedingGroup(id) {
-  return bottomFish.has(id)?'bottom':surfaceFish.has(id)?'surface':'middle';
+  return nachatStockById[id]?.layer??(bottomFish.has(id)?'bottom':surfaceFish.has(id)?'surface':'middle');
 }
 
 // One portion is shared. A school nearest the food eats first. Unclaimed

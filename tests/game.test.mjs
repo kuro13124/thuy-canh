@@ -188,8 +188,9 @@ test('cash reconciliation only reduces live funds and preserves deposits, spendi
 test('freshwater products have distinct IDs, prices in đồng and the expected selection of fish and equipment', () => {
   assert.equal(new Set(catalog.map(item=>item.id)).size,catalog.length);
   assert.ok(catalog.every(item=>Number.isSafeInteger(item.price)&&item.price>0));
-  for(const [kind,count] of Object.entries({tank:8,fish:38,plant:10,filter:5,media:1,lamp:3}))
+  for(const [kind,count] of Object.entries({tank:8,fish:74,plant:10,filter:5,media:1,lamp:3}))
     assert.equal(catalog.filter(item=>item.kind===kind).length,count);
+  assert.equal(catalog.filter(item=>item.kind==='fish'&&!item.studioOnly).length,38);
 });
 
 test('purchased fish, filters and their Matrix contents remain in the right tank', async () => {

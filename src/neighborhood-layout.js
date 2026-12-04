@@ -11,9 +11,12 @@ const shopSections={
   fish:'Cá nước ngọt',plant:'Cây thủy sinh',hardware:'Bộ lọc & đèn',supplies:'Thức ăn · Cát · Vật liệu lọc'
 };
 export function shopLayout(items){
-  const bays=[],back=shopFront+13.2;
+  const bays=[];
   const furniture=items.filter(i=>i.kind==='tank'||i.kind==='stand');
   const fish=items.filter(i=>i.kind==='fish'),plants=items.filter(i=>i.kind==='plant');
+  const islandCount=Math.floor(fish.length/3),wallCount=fish.length-islandCount*2;
+  const behindFish=Math.max(2.71+Math.ceil(wallCount/6)*bayWidth,4+Math.ceil(islandCount/6)*bayWidth);
+  const back=shopFront+Math.max(13.2,behindFish+2.4);
   const hardware=items.filter(i=>i.kind==='filter'||i.kind==='lamp');
   const shown=new Set([...furniture,...fish,...plants,...hardware]);
   const dry=items.filter(i=>!shown.has(i));
@@ -32,9 +35,9 @@ export function shopLayout(items){
   const halfTurn=Math.PI/2;
   row('hardware',hardware,{x:3.28,z:shopFront+.61,angle:0,columns:4,width:3.3});
   row('plant',plants,{x:4.85,z:shopFront+3.25,angle:-halfTurn});
-  row('fish',fish.slice(0,14),{x:-4.85,z:shopFront+2.71,angle:halfTurn});
-  row('fish',fish.slice(14,26),{x:-1.88,z:shopFront+4.0,angle:-halfTurn});
-  row('fish',fish.slice(26),{x:-1.02,z:shopFront+4.0,angle:halfTurn});
+  row('fish',fish.slice(0,wallCount),{x:-4.85,z:shopFront+2.71,angle:halfTurn});
+  row('fish',fish.slice(wallCount,wallCount+islandCount),{x:-1.88,z:shopFront+4.0,angle:-halfTurn});
+  row('fish',fish.slice(wallCount+islandCount),{x:-1.02,z:shopFront+4.0,angle:halfTurn});
   row('supplies',dry,{x:1.13,z:back-.55,angle:Math.PI,columns:5,rows:3,width:2.76,spacing:2.76});
   return {bays,back,furniture,counterZ:back-counter.backOffset};
 }

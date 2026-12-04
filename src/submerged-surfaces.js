@@ -24,12 +24,14 @@ export function fishSurface(shader, part) {
   if (part === 'bone') return;
   const skin = part === 'skin';
   const membrane = part === 'fin';
+  const photo = part === 'photo';
+  if(photo)shader.fragmentShader='varying float photoEye;\n'+shader.fragmentShader;
   tissueLighting(shader, skin ? '(1. - step(.82, vMapUv.y)) * .88' : membrane ? '.90' : '.46');
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
     #include <lights_physical_fragment>
     // Water and wet tissue have much closer refractive indices than air
     // and a lacquered object. Keep the coloured deeper scale reflections.
-    float eye = ${skin ? 'step(.82, vMapUv.y)' : '0.'};
+    float eye = ${photo ? 'photoEye' : skin ? 'step(.82, vMapUv.y)' : '0.'};
     float pearlescent = smoothstep(.012, .17, metalnessFactor);
     float facing = abs(dot(normal, normalize(vViewPosition)));
     vec3 plate = mix(vec3(.98, 1.03, .99), vec3(.74, 1.04, 1.14), 1. - facing);

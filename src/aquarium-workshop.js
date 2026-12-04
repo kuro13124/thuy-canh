@@ -1,3 +1,5 @@
+import {nachatStockById} from './nachat-stock.js';
+
 const DAY=86_400_000;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const approaches={fish:'Chơi cá',plants:'Chơi cây',mixed:'Thủy sinh'};
@@ -29,11 +31,13 @@ export const workshops=new Set(['setApproach','setRoomClimate','setChiller','set
 const cool=new Set(['goldfish','white_cloud','zebra','roseline','odessa_barb']);
 const warm=new Set(['discus','ram','clown_loach','cardinal','datnoid']);
 const lowOxygen=new Set(['betta','dwarf_gourami','honey_gourami','pearl_gourami','snakehead']);
-const predators=new Set(['snakehead','oscar','datnoid']);
+const predators=new Set(['snakehead','oscar','datnoid','donko','oyanirami']);
 const large=new Set([...predators,'goldfish','clown_loach','discus','angelfish','rainbowfish']);
 const stem=new Set(['rotala','ludwigia','bacopa']);
 export const climateBands={winter:17,indoor:22,summer:31};
 export function temperatureBand(id){
+  const stock=nachatStockById[id];
+  if(stock)return [stock.minTemp,stock.maxTemp];
   if(cool.has(id))return [18,24];
   return warm.has(id)?[25,29]:[22,28];
 }
@@ -173,6 +177,7 @@ export function applyWorkshop(tank,action,value,time,mediaSlots){
 export function foodSuitability(tank,id,time){
   const diet=diets[tank.workshop?.diet];
   if(!diet)return 1;
+  if(id==='abeny')return diet===diets.shrimp?1:.18;
   if(diet.predator)return predators.has(id)?(diet===diets.prey?1:.86):.12;
   if(predators.has(id)&&tank.fishLife?.fish.some(f=>f.id===id&&time-f.since<3*DAY))return .38;
   return diet.mm>2&&!large.has(id)?0:diet.mm>1&&!large.has(id)?.72:1;

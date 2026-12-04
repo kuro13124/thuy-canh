@@ -1,3 +1,5 @@
+import {nachatStock,nachatStockById} from './nachat-stock.js';
+
 // Targets guide in-game husbandry. Social companions do not all swim in formation.
 const profiles={};
 function define(ids,style,target,label,advice){
@@ -14,11 +16,16 @@ define('betta','territory',0,'Giữ lãnh thổ','Mỗi hồ trong game nuôi m�
 define('dwarf_gourami honey_gourami pearl_gourami','territory',0,'Giữ khoảng riêng','Cá bơi quanh một khu vực, cá trống có thể giữ lãnh thổ.');
 define('snakehead datnoid oscar','hunter',0,'Săn mồi','Kích thước con mồi và không gian quan trọng khi chọn bạn cùng hồ.');
 define('bristlenose','forage',0,'Kiếm ăn tầng đáy','Để chỗ trú và chỗ kiếm ăn sát nền cho từng con.');
+const modelsForSocial={shoal:'neon',bottom:'cory_panda',pair:'ram',territory:'pearl_gourami',
+  loose:'discus',social:'goldfish',hunter:'oscar'};
+for(const {id,social} of nachatStock)profiles[id]=profiles[modelsForSocial[social]];
 export const socialProfile=id=>profiles[id]??null;
 export const schoolTarget=id=>socialProfile(id)?.target??0;
 export function shoalHeight(id,turn,offset,relativeLength) {
-  const nearBed=socialProfile(id)?.style==='bottom';
-  return (nearBed?.12:.66)+(nearBed?.025:.055)*Math.sin(turn*1.4)+offset*relativeLength*(nearBed?.15:.77);
+  const layer=nachatStockById[id]?.layer;
+  const nearBed=layer==='bottom'||socialProfile(id)?.style==='bottom';
+  const centre=nearBed?.12:layer==='surface'?.85:.66;
+  return centre+(nearBed?.025:.055)*Math.sin(turn*1.4)+offset*relativeLength*(nearBed?.15:.77);
 }
 export function shoalMotion(id,count) {
   const p=socialProfile(id);

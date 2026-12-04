@@ -23,7 +23,9 @@ export function stockingIssue(tank,item,modern) {
     const issue=territoryIssue(tank.fish,item.id);
     if(issue)return issue;
   }
-  if (itemsById[tank.id].tier < item.minTier) return 'Loài này cần hồ suối dài hoặc hồ kính cong trong game.';
+  if (itemsById[tank.id].tier < item.minTier) return item.minTier===3
+    ? 'Loài này cần hồ cấp 3 trong game.'
+    : 'Loài này cần hồ suối dài hoặc hồ kính cong trong game.';
   if (tank.fish.length >= tankCapacity(tank)) return 'Hồ đã đầy. Lắp lọc hoặc thêm Matrix để tăng sức chứa.';
   return '';
 }
@@ -38,6 +40,7 @@ export function moveIssue(state,fishId,toTankId,fromTankId=state.activeTankId,mo
 export function purchaseIssue(state,id,target=state.activeTankId,modern=true,quarantine=false) {
   const item = itemFor(id);
   if (!item) return 'Vật phẩm này không có trong cửa hàng.';
+  if(item.kind==='fish'&&item.studioOnly&&!state.inventory)return 'Loài cá này dành cho Thủy Cảnh.';
   const tank = state.tanks[target];
   if (item.kind === 'tank') {
     if(item.studioOnly&&!state.inventory)return 'Mẫu hồ này dành cho Thủy Cảnh.';

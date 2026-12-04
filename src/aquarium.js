@@ -25,12 +25,14 @@ import { ROOM_WIDTH,ROOM_DEPTH } from './studio-room-layout.js';
 import {hardscapeIds,makeRock,sandMaterial,sandField,updateSandGeometry,prepareSandMaterial,paintPhotoSand} from './hardscape.js';
 import {sandPouch} from './studio-sand-tool.js';
 import {renderResolution} from './render-resolution.js';
+import {displayModelId,prepareNachatFish} from './nachat-fish.js';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = THREE.MathUtils.clamp;
 const TAU = Math.PI*2;
 const asset = (path) => window.AQUASAVE_ASSETS?.[path] || './'+path;
-const thumbnail = id => asset('fresh/thumbs/'+(itemsById[id]?.modelId??id)+'.webp');
+const isStudio=()=>document.documentElement.dataset.edition==='studio';
+const thumbnail = id => asset('fresh/thumbs/'+displayModelId(itemsById[id]??{id},isStudio())+'.webp');
 const loader = new GLTFLoader();
 const cache = new Map();
 let motionPreference;
@@ -93,6 +95,7 @@ function prepareTemplate(scene,item,sex) {
       const membrane=item.kind==='fish'&&obj.material.name.includes('RayMembrane');
       if(sex==='female')femaleGeometry(geometry,item.id,membrane);
       if(membrane)bindFinRays(geometry);
+      if(item.kind==='fish'&&geometry.hasAttribute('_fin'))prepareNachatFish(geometry,obj.material);
       const mesh=new THREE.Mesh(geometry,obj.material);mesh.name=obj.name;
       flat.add(mesh);replaced.add(obj.geometry);
     });
@@ -135,7 +138,7 @@ function lease(item,sex) {
     e={refs:0,template:null,timer:0};
     const input=Object.hasOwn(standDesigns,item.id)
       ? Promise.resolve().then(()=>modelStand(standDesigns[item.id]))
-      : loader.loadAsync(asset('fresh/models/'+(item.modelId??item.id)+'.glb')).then(gltf=>gltf.scene);
+      : loader.loadAsync(asset('fresh/models/'+displayModelId(item,isStudio(),sex)+'.glb')).then(gltf=>gltf.scene);
     e.ready=input.then(scene=>{e.template=prepareTemplate(scene,item,sex);return e.template;});
     e.ready.catch(()=>{if(cache.get(key)===e)cache.delete(key);});
     cache.set(key,e);

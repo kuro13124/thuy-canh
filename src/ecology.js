@@ -18,8 +18,8 @@ const adultLength=id=>speciesProfile(id).adultCm;
 
 // Species documented to consume fish. The perch and snakehead take a wider
 // range of prey in this simplified adult community than the opportunistic Oscar.
-const gapeFraction = {snakehead:.25,datnoid:.25,oscar:.21};
-const excludedPrey = new Set(['cory_panda','bristlenose','clown_loach','kuhli','bronze_cory']);
+const gapeFraction = {snakehead:.25,datnoid:.25,oscar:.21,donko:.24,oyanirami:.23};
+const excludedPrey = new Set(['cory_panda','bristlenose','clown_loach','kuhli','bronze_cory','sterbai','otocinclus']);
 
 export function stockingRisks(fish, addition) {
   const species = new Set(fish);

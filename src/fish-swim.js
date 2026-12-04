@@ -1,5 +1,6 @@
 import {MathUtils} from 'three';
 import {foodFallRate,shoalHeight} from './fish-care.js';
+import {nachatStockById} from './nachat-stock.js';
 
 const clamp=MathUtils.clamp;
 const middleSizes={goldfish:1,swordtail:.9,guppy:.64,neon:.62,cardinal:.64,ember:.59,rummy:.68,
@@ -44,11 +45,14 @@ export function swim(f,i,t,time,feeding,flow,ecology,decor,bedHeight) {
   f.lastSwimTime=time;f.swimDelay=(f.swimDelay??0)+dt*(1-activity);
   time-=f.swimDelay;
   const b=t.size,phase=i*2.39996;
-  let length=Math.min(b.x*.265,b.y*.405)*(middleSizes[f.item.id]||.81)*(specimen?.scale??1);
+  const stock=nachatStockById[f.item.id];
+  const size=stock?clamp(.49+stock.adultCm*.027,.55,1.15):middleSizes[f.item.id]||.81;
+  let length=Math.min(b.x*.265,b.y*.405)*size*(specimen?.scale??1);
   const halfW=Math.max(.001,(b.x-length)*.45),halfD=Math.max(.001,b.z*.40-length*.28);
   const w=.35+(i%7)*.018,angle=time*w+phase-.72,depth=angle*.83+phase*.54;
   let x=t.centre.x+Math.sin(angle)*halfW,z=t.centre.z+b.z*.07+Math.cos(depth)*halfD*.82;
-  const layer=bottomFish.has(f.item.id)?.12:clamp(.58+Math.sin(phase+.32)*.17,.38,.80);
+  const nearBed=bottomFish.has(f.item.id)||stock?.layer==='bottom';
+  const layer=nearBed?.12:stock?.layer==='surface'?.86:clamp(.58+Math.sin(phase+.32)*.17,.38,.80);
   let y=t.floor+(t.surface-t.floor)*(layer+.048*Math.sin(time*.58+phase));
   let dx=Math.cos(angle)*halfW*w,dz=-Math.sin(depth)*halfD*.83*w;
   if(f.shoalSlot>=0) {

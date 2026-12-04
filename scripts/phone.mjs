@@ -1,4 +1,4 @@
-import {assetPaths,assetMime} from './fresh-assets.mjs';
+import {assetPaths,assetMime,studioAssetPaths} from './fresh-assets.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import { networkInterfaces } from 'node:os';
@@ -12,7 +12,7 @@ const types = {
   'app-icon-192.png': 'image/png', 'app-icon-512.png': 'image/png', 'apple-touch-icon.png': 'image/png',
 };
 
-for (const file of assetPaths)types[file]=assetMime(file);
+const aquaFiles=new Set(assetPaths),studioFiles=new Set(studioAssetPaths);
 
 function privateAddress(address = '') {
   const [first, second] = address.replace(/^::ffff:/, '').split('.').map(Number);
@@ -44,11 +44,12 @@ async function main() {
       const studio=pathname.startsWith('/thuy-canh/');
       const file=(studio?pathname.slice('/thuy-canh/'.length):pathname.slice(1))||'index.html';
       const isApk=!studio&&['AquaSave.apk','ThuyCanh.apk'].includes(file);
-      if (!isApk && !Object.hasOwn(types, file)) { response.writeHead(404).end(); return; }
+      const contentType=types[file]??((studio?studioFiles:aquaFiles).has(file)?assetMime(file):null);
+      if (!isApk && !contentType) { response.writeHead(404).end(); return; }
       const local=file==='index.html'?'shell.html':file;
       const bytes=await readFile(isApk?new URL('../'+file,folder):new URL((studio?'thuy-canh/':'')+local,folder));
       response.writeHead(200, {
-        'Content-Type': isApk ? 'application/vnd.android.package-archive' : types[file],
+        'Content-Type': isApk ? 'application/vnd.android.package-archive' : contentType,
         ...(isApk ? { 'Content-Disposition': 'attachment; filename="'+file+'"' } : {}),
         'Content-Length': bytes.byteLength, 'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff', 'X-AquaSave': '1',

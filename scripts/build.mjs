@@ -1,4 +1,4 @@
-import {assetPaths,assetMime,modelIds} from './fresh-assets.mjs';
+import {assetPaths,assetMime,studioAssetPaths} from './fresh-assets.mjs';
 import { build } from 'esbuild';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -42,11 +42,12 @@ const [bundle, assets, licenses] = await Promise.all([
     legalComments: 'inline',
     write: false,
   }),
-  Promise.all(assetPaths.map(encodeAsset)),
+  Promise.all(studioAssetPaths.map(encodeAsset)),
   Promise.all(['three', 'lucide', '@fontsource-variable/dm-sans', '@fontsource-variable/inter'].map(readLicense)),
 ]);
 
 async function buildEdition(studio) {
+  const files=studio?studioAssetPaths:assetPaths;
   const template=await readFile(path.join(root,studio?'thuy-canh.html':'index.html'),'utf8');
   if (!mainTag.test(template) || !/<\/head\s*>/i.test(template)) {
     throw new Error('index.html cần có thẻ head và script /src/main.js.');
@@ -63,7 +64,8 @@ async function buildEdition(studio) {
       .replace(/<\/head\s*>/i, () => `<style>${css.replace(/<\/style/gi, '<\\/style')}</style>\n</head>`)
       .replace(mainTag, () => `<script type="text/plain" id="third-party-licenses">${notices}</script>\n<script type="module">${script}</script>`);
   }
-  const html = makePage(Object.fromEntries(assets));
+  const selectedFiles=new Set(files);
+  const html = makePage(Object.fromEntries(assets.filter(([file])=>selectedFiles.has(file))));
   const outputName=studio?'ThuyCanh.html':'AquaSave.html';
   const destination = path.join(root,outputName);
   const temporary = `${destination}.${process.pid}.tmp`;
@@ -73,7 +75,8 @@ async function buildEdition(studio) {
   } finally {
     await rm(temporary, { force: true });
   }
-  console.log(`${outputName} · ${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MiB · ${assetPaths.length-modelIds.length} ảnh · ${modelIds.length} mô hình 3D`);
+  const models=files.filter(file=>file.endsWith('.glb')).length;
+  console.log(`${outputName} · ${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MiB · ${files.length-models} ảnh · ${models} mô hình 3D`);
 
   const mobileDir = path.join(root,'mobile',studio?'thuy-canh':'');
   await mkdir(mobileDir, { recursive: true });
@@ -89,7 +92,7 @@ async function buildEdition(studio) {
   await mkdir(path.join(mobileDir,'fresh/models'),{recursive:true});
   await mkdir(path.join(mobileDir,'fresh/thumbs'),{recursive:true});
   await mkdir(path.join(mobileDir,'fresh/sets'),{recursive:true});
-  for (const file of [...mobileFiles,...assetPaths]) {
+  for (const file of [...mobileFiles,...files]) {
     const brandDir=studio&&mobileFiles.includes(file)?'thuy-canh':'';
     const bytes = await readFile(path.join(root, 'public',brandDir,file));
     hash.update(bytes);
@@ -101,7 +104,7 @@ async function buildEdition(studio) {
   await writeFile(path.join(mobileDir, 'shell.html'), mobileHtml);
   // Existing Wi-Fi launchers serve only index.html and cannot route new asset paths.
   await writeFile(path.join(mobileDir, 'index.html'), html.replace(/<\/head\s*>/i, `${installHead}\n</head>`));
-  await writeFile(path.join(mobileDir, 'sw.js'), worker.replace('__AQUASAVE_BUILD__', version).replace('/* asset list */',assetPaths.map(p=>JSON.stringify(p)).join(',')));
+  await writeFile(path.join(mobileDir, 'sw.js'), worker.replace('__AQUASAVE_BUILD__', version).replace('/* asset list */',files.map(p=>JSON.stringify(p)).join(',')));
   console.log(`mobile/ · ứng dụng web cài lên điện thoại · ${version}`);
 
 }

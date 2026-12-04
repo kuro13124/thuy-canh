@@ -1,6 +1,8 @@
 import {tankCapacity} from './tanks.js';
 import {appendAdultSex} from './breeding.js';
 import {lightingView} from './lighting.js';
+import {nachatStock} from './nachat-stock.js';
+import {tankVariantsById} from './tank-variants.js';
 
 const HOUR=3_600_000, DAY=24*HOUR, ACCLIMATION=HOUR/2;
 const tankLengths={tank:45,tank_long:80,tank_bow:160};
@@ -19,8 +21,10 @@ const settings={
 };
 const profiles=new Map(Object.entries(settings).map(([id,[adultCm,minTemp,maxTemp]])=>
   [id,Object.freeze({adultCm,minTemp,maxTemp,needsLengthCm:adultCm*4})]));
+for(const {id,adultCm,minTemp,maxTemp} of nachatStock)
+  profiles.set(id,Object.freeze({adultCm,minTemp,maxTemp,needsLengthCm:adultCm*4}));
 export const speciesProfile=id=>profiles.get(id);
-export const swimLength=tankId=>tankLengths[tankId];
+export const swimLength=tankId=>tankLengths[tankId]??tankVariantsById[tankId]?.width;
 export const isEggLayer=id=>id==='discus'||id==='kribensis';
 const longFins=new Set(['betta','angelfish','guppy']);
 const eggSpecies=['kribensis','discus'];

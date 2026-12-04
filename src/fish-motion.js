@@ -38,8 +38,9 @@ export function bindFinRays(geometry) {
 
 export function fishMaterial(source, id, clock, female) {
   const material = source.clone();
+  const photo = source.userData.nachat===true;
   const membrane = source.name.includes('RayMembrane');
-  const part = !source.map ? 'bone' : membrane ? 'fin' : source.name.includes('TranslucentTissue') ? 'clear' : 'skin';
+  const part = photo ? 'photo' : !source.map ? 'bone' : membrane ? 'fin' : source.name.includes('TranslucentTissue') ? 'clear' : 'skin';
   if(part === 'skin' && material.normalMap) material.normalScale.multiplyScalar(1.35);
   const femaleGuppy = female && id === 'guppy' && !!source.map;
   material.onBeforeCompile = shader => {
@@ -48,7 +49,8 @@ export function fishMaterial(source, id, clock, female) {
     shader.vertexShader = `
       uniform float liveTime;
       uniform vec4 stroke;
-      ${membrane ? 'attribute vec2 finStroke;' : ''}
+      ${membrane||photo ? 'attribute vec2 finStroke;' : ''}
+      ${photo ? 'attribute vec3 _fin; varying float photoEye;' : ''}
     ` + shader.vertexShader.replace('#include <beginnormal_vertex>', `
       #include <beginnormal_vertex>
       float mobileLength = stroke.x + .5;
@@ -66,6 +68,7 @@ export function fishMaterial(source, id, clock, female) {
     `).replace('#include <begin_vertex>', `
       #include <begin_vertex>
       transformed.z += bend;
+      ${photo ? 'photoEye = 1. - step(.1, abs(_fin.x - 6.));' : ''}
       ${part === 'skin' && id !== 'glass_catfish' ? `
         // A small opening of the gill cover alternates with the buccal pump.
         // Follow the operculum in the body atlas and leave the eyes anchored.
@@ -74,7 +77,7 @@ export function fishMaterial(source, id, clock, female) {
         float breath = .5 + .5 * sin(liveTime * 4.1);
         transformed.z += sign(position.z) * abs(normal.z) * cover * bodyIsland * .0034 * breath;
       ` : ''}
-      ${membrane ? `
+      ${membrane||photo ? `
         float sweep = sin(liveTime * stroke.z * .74 + .36 * sign(finStroke.x));
         transformed.z += finStroke.x * .028 * sweep;
         transformed.x += abs(finStroke.x) * .015 * sweep;

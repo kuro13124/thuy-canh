@@ -4,6 +4,7 @@ import {bayPoint,bayShelfBase,counter,shopFront,shelfStep,sectionColors} from '.
 import {makeRock} from './hardscape.js';
 import {sandPouch} from './studio-sand-tool.js';
 import {socialProfile} from './fish-care.js';
+import {displayModelId} from './nachat-fish.js';
 
 const money=new Intl.NumberFormat('vi-VN');
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -89,7 +90,7 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
       }
       sample.draw=draw;draw();
       if(item.kind!=='supply'){
-        const path='fresh/thumbs/'+(item.modelId??item.id)+'.webp',im=new Image();
+        const path='fresh/thumbs/'+displayModelId(item,true)+'.webp',im=new Image();
         im.onload=()=>{if(alive){sample.image=im;draw();}};im.src=window.AQUASAVE_ASSETS?.[path]||'./'+path;
       }
       if(aquatic){
