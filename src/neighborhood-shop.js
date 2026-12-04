@@ -1,6 +1,7 @@
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import aquariumBacks from './assets/town/aquarium-backs.webp';
-import {bayPoint,bayShelfBase,counter,shopFront,shelfStep,sectionColors} from './neighborhood-layout.js';
+import {bayPoint,bayShelfBase,counter,shopFront,shelfStep,shelfCell,shelfSpan,shelfSlot,fishTankDisplay,sectionColors} from './neighborhood-layout.js';
 import {makeRock} from './hardscape.js';
 import {sandPouch} from './studio-sand-tool.js';
 import {socialProfile} from './fish-care.js';
@@ -8,6 +9,20 @@ import {displayModelId} from './nachat-fish.js';
 
 const money=new Intl.NumberFormat('vi-VN');
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const {gap,base,height,depth,back:backZ,fill}=fishTankDisplay;
+const tankZ=backZ+depth/2;
+const tagY=-.005,tagZ=.404,tagHeight=.082;
+const pickBottom=tagY-tagHeight/2,pickTop=base+height,pickFront=tagZ+.012;
+function displayGlass(width){
+  const face=new T.PlaneGeometry(width,height).translate(0,0,depth/2);
+  const sides=[-1,1].map(side=>new T.PlaneGeometry(depth,height).rotateY(side*Math.PI/2).translate(side*width/2,0,0));
+  return mergeGeometries([face,...sides]);
+}
+function shelfTile(bay,col,row,width,height,x,y,z){
+  const tile=new T.PlaneGeometry(width,height).translate(x,y,z),uv=tile.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(col+.012+uv.getX(i)*.976)/bay.columns,(bay.rows-1-row+.012+uv.getY(i)*.976)/bay.rows);
+  return tile;
+}
 export function shopDisplays(root,layout,createModel,release,captureFace){
   const planes=[],bays=[],leases=new Map();
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});
@@ -21,12 +36,12 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   const glass=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock,reflectionMap,reflectionStrength},
     vertexShader:`varying vec3 pt;varying vec3 facing;varying float level;
       void main(){vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
-        pt=world.xyz;level=position.y/.49+.5;facing=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
+        pt=world.xyz;level=position.y/${height}+.5;facing=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
         gl_Position=projectionMatrix*viewMatrix*world;}`,
     fragmentShader:`uniform float clock,reflectionStrength;uniform samplerCube reflectionMap;varying vec3 pt;varying vec3 facing;varying float level;
       void main(){float grazing=pow(1.-abs(dot(normalize(cameraPosition-pt),normalize(facing))),3.);
         float ripple=.009*sin(pt.z*23.+clock*1.9)+.005*sin(pt.x*17.-clock*1.3);
-        float rim=1.-smoothstep(.001,.009,abs(level-.935-ripple));
+        float rim=1.-smoothstep(.001,.009,abs(level-${fill.toFixed(2)}-ripple));
         vec3 reflected=reflect(normalize(pt-cameraPosition),normalize(facing));
         vec3 room=textureCube(reflectionMap,reflected).rgb;
         vec3 sheen=mix(vec3(.20,.39,.39),room,reflectionStrength);
@@ -41,22 +56,27 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   underwater.onload=()=>{if(alive)for(const bay of bays)for(const sample of bay.samples)sample.draw();};
   underwater.src=aquariumBacks;
   for(const [bayIndex,spec] of layout.bays.entries()){
-    const {columns,rows}=spec,step=shelfStep(spec),span=spec.width-.12,cell=span/columns;
-    const geometry=new T.PlaneGeometry(span,rows*step);
+    const {columns,rows}=spec,step=shelfStep(spec),span=shelfSpan(spec),cell=shelfCell(spec);
+    const fishBay=spec.section==='fish',aquatic=fishBay||spec.section==='plant',width=cell-gap;
+    const geometry=fishBay?null:new T.PlaneGeometry(span,rows*step);
     const rack=new T.Group();root.add(rack);
     rack.position.set(spec.x,bayShelfBase,spec.z);rack.rotation.y=spec.angle;
     const pixels=208;
     const canvas=document.createElement('canvas');canvas.width=pixels*columns;canvas.height=220*rows;
     const c=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    const back=new T.Mesh(geometry,new T.MeshBasicMaterial({map}));back.position.set(0,rows*step/2,-.32);rack.add(back);
+    const backing=new T.MeshBasicMaterial({map});
+    if(!fishBay){
+      const back=new T.Mesh(geometry,backing);back.position.set(0,rows*step/2,-.32);rack.add(back);
+    }
     c.fillStyle='#5a5144';c.fillRect(0,0,canvas.width,canvas.height);
     const tags=document.createElement('canvas');tags.width=canvas.width;tags.height=63*rows;
     const label=tags.getContext('2d');label.fillStyle=sectionColors[spec.section];label.fillRect(0,0,tags.width,tags.height);
-    const panes=new T.InstancedMesh(new T.BoxGeometry(.78,.49,.45),glass,6);let paneCount=0;
-    const samples=[];
+    const panes=aquatic?new T.InstancedMesh(fishBay?displayGlass(width):new T.BoxGeometry(.78,height,.45),glass,spec.items.length):null;
+    const tankHit=fishBay?new T.InstancedMesh(new T.BoxGeometry(width,pickTop-pickBottom,pickFront-backZ),hitMaterial,spec.items.length):null;
+    const samples=[],backs=[],priceTags=[];
     spec.items.forEach((item,i)=>{
-      const col=i%columns,row=Math.floor(i/columns),x=(col-(columns-1)/2)*cell,y=(rows-1-row)*step;
-      const lx=col*pixels,ly=row*63,top=row*220,aquatic=spec.section==='fish'||spec.section==='plant';
+      const {col,row,x,y}=shelfSlot(spec,i);
+      const lx=col*pixels,ly=row*63,top=row*220;
       label.fillStyle='#eee6ce';label.fillRect(lx+4,ly+4,pixels-8,55);
       label.fillStyle='#183d39';label.font='bold 22px Arial';label.fillText(item.name,lx+9,ly+26,pixels-18);
       label.fillStyle='#42685a';label.font='19px Arial';label.fillText(money.format(item.price)+' ₫',lx+9,ly+52);
@@ -93,21 +113,34 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
         const path='fresh/thumbs/'+displayModelId(item,true)+'.webp',im=new Image();
         im.onload=()=>{if(alive){sample.image=im;draw();}};im.src=window.AQUASAVE_ASSETS?.[path]||'./'+path;
       }
-      if(aquatic){
-        panes.setMatrixAt(paneCount++,new T.Matrix4().makeTranslation(x,y+.26,.02));
-        const origin=bayPoint(spec,x-.25,-.04);
-        for(let n=0;n<7;n++)bubbles.push(origin.x+Math.sin(n)*.012,y+.59,origin.z,(n*.143+i*.31)%1);
+      if(fishBay){
+        const pictureHeight=height*fill-.042;
+        backs.push(shelfTile(spec,col,row,width-.012,pictureHeight,x,y+base+.042+pictureHeight/2,backZ+.007));
+        priceTags.push(shelfTile(spec,col,row,width*.83,tagHeight,x,y+tagY,tagZ));
+        tankHit.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y+(pickTop+pickBottom)/2,(pickFront+backZ)/2));
+      }
+      if(panes){
+        panes.setMatrixAt(i,new T.Matrix4().makeTranslation(x,fishBay?y+base+height/2:y+.26,fishBay?tankZ:.02));
+        const origin=fishBay?bayPoint(spec,x-width*.33,backZ+.066):bayPoint(spec,x-.25,-.04);
+        for(let n=0;n<7;n++)bubbles.push(origin.x+Math.sin(n)*.012,y+bayShelfBase+(fishBay?base+.117:.165),origin.z,(n*.143+i*.31)%1);
       }
     });
-    panes.count=paneCount;rack.add(panes);
+    if(panes)rack.add(panes);
     const atlas=new T.CanvasTexture(tags);atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
-    for(let row=0;row<rows;row++){
-      const uv=new T.PlaneGeometry(span,.135),coords=uv.attributes.uv;
-      for(let i=0;i<coords.count;i++)coords.setY(i,(coords.getY(i)+rows-1-row)/rows);
-      const lip=new T.Mesh(uv,new T.MeshBasicMaterial({map:atlas}));
-      lip.position.set(0,(rows-1-row)*step+.044,.410);rack.add(lip);
+    const priceMaterial=new T.MeshBasicMaterial({map:atlas});
+    if(fishBay){
+      rack.add(new T.Mesh(mergeGeometries(backs),backing),new T.Mesh(mergeGeometries(priceTags),priceMaterial));
+    }else{
+      for(let row=0;row<rows;row++){
+        const uv=new T.PlaneGeometry(span,.135),coords=uv.attributes.uv;
+        for(let i=0;i<coords.count;i++)coords.setY(i,(coords.getY(i)+rows-1-row)/rows);
+        const lip=new T.Mesh(uv,priceMaterial);
+        lip.position.set(0,(rows-1-row)*step+.044,.410);rack.add(lip);
+      }
     }
-    const hit=new T.Mesh(geometry,hitMaterial);hit.position.set(0,rows*step/2,.42);hit.userData.bay=spec;
+    const hit=tankHit??new T.Mesh(geometry,hitMaterial);
+    if(!tankHit)hit.position.set(0,rows*step/2,.42);
+    hit.userData.bay=spec;
     rack.add(hit);planes.push(hit);bays.push({spec,samples});
   }
   const bubblesGeometry=new T.BufferGeometry(),vertices=[],phases=[];
@@ -129,7 +162,6 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
     const factor=Math.min(sample.cell*.79/Math.max(.01,size.x),(sample.step-.23)/Math.max(.01,size.y),.43/Math.max(.01,size.z));
     group.scale.setScalar(factor);
     group.position.set(sample.x-center.x*factor,sample.y+.10-bounds.min.y*factor,-center.z*factor);
-    if(sample.item.kind==='fish')group.position.y+=.08;
     sample.rack.add(group);sample.live=true;sample.draw();
   }
   function load(sample){
@@ -154,8 +186,14 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
       return {dispose(){model.removeFromParent();release(model);}};
     }
     return createModel(item,model=>{
-      fit(sample,model.group,model.base.box);
-      if(item.kind!=='fish')return;
+      if(item.kind!=='fish'){
+        fit(sample,model.group,model.base.box);return;
+      }
+      const size=model.base.size,turnSpan=Math.hypot(size.x,size.z);
+      const factor=Math.min((sample.cell-gap)*.76/turnSpan,height*.66/size.y,depth*.79/turnSpan);
+      model.group.scale.setScalar(factor);
+      model.group.position.set(sample.x,sample.y+base+height*.49,tankZ);
+      sample.rack.add(model.group);sample.live=true;sample.draw();
       const style=socialProfile(item.id)?.style;
       const count=style==='shoal'||style==='bottom'?5:style==='loose'?3:1;
       const scale=count===5?.28:count===3?.38:.66;
@@ -242,6 +280,7 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
     if(hit.object===checkout)return {checkout:true};
     const bay=hit.object.userData.bay;
     if(raycaster.ray.direction.x*Math.sin(bay.angle)+raycaster.ray.direction.z*Math.cos(bay.angle)>=0)return null;
+    if(hit.instanceId!==undefined)return {id:bay.items[hit.instanceId].id};
     const col=Math.min(bay.columns-1,Math.floor(hit.uv.x*bay.columns));
     const row=Math.min(bay.rows-1,Math.floor((1-hit.uv.y)*bay.rows));
     return {id:bay.items[row*bay.columns+col]?.id};

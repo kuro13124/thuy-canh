@@ -7,6 +7,13 @@ export const counter={x:-3.15,width:2.75,depth:.77,backOffset:1.20};
 export const sectionColors={fish:'#386f87',plant:'#9a4949',hardware:'#896830',supplies:'#ad6438',checkout:'#6c527d'};
 export const bayShelfBase=.425;
 export const shelfStep=bay=>bay.rows===3?.52:.70;
+export const shelfSpan=bay=>bay.width-.12;
+export const shelfCell=bay=>shelfSpan(bay)/bay.columns;
+export const fishTankDisplay=Object.freeze({gap:.14,base:.029,height:.49,depth:.48,back:-.12,fill:.90});
+export function shelfSlot(bay,index){
+  const col=index%bay.columns,row=Math.floor(index/bay.columns);
+  return {col,row,x:(col-(bay.columns-1)/2)*shelfCell(bay),y:(bay.rows-1-row)*shelfStep(bay)};
+}
 const shopSections={
   fish:'Cá nước ngọt',plant:'Cây thủy sinh',hardware:'Bộ lọc & đèn',supplies:'Thức ăn · Cát · Vật liệu lọc'
 };

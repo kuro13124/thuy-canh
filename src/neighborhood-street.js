@@ -6,7 +6,7 @@ import homeFront from './assets/town/home.webp';
 import packingWall from './assets/town/packing-wall.webp';
 import aquariumBacks from './assets/town/aquarium-backs.webp';
 import {architecturalFinishes} from './neighborhood-finishes.js';
-import {shopFront,bayWidth,shopHalfWidth,bayPoint,bayShelfBase,shelfStep,counter,sectionColors} from './neighborhood-layout.js';
+import {shopFront,bayWidth,shopHalfWidth,bayPoint,bayShelfBase,shelfStep,shelfCell,shelfSlot,fishTankDisplay,counter,sectionColors} from './neighborhood-layout.js';
 import {shopOwner} from './neighborhood-owner.js';
 
 // Architecture and planting share geometry. The stone grain is projected in
@@ -313,23 +313,42 @@ export function streetArchitecture(root,layout){
     rackBox(0,(bayShelfBase+top)/2,-.36,width-.12,rows*spacing,.055,0x3a4845);
     if(wet){
       rackBox(0,.21,0,width-.10,.37,.76,0x3b4140);
-      const cell=(width-.12)/columns;
+      const cell=shelfCell(bay);
       for(let col=0;col<columns;col++){
         const along=(col-(columns-1)/2)*cell;
         rackBox(along,.20,.39,cell-.03,.31,.026,0x4c5350);
         rackBox(along,.28,.409,.13,.018,.022,0xa7a597);
+        if(section==='fish')continue;
         for(let row=0;row<rows;row++){
           const y=bayShelfBase+.065+row*spacing;
-          if(section==='fish'){
-            rackBox(along-.25,y+.21,-.04,.025,.38,.024,0x89b5b2);
-            const filter=bayPoint(bay,along-.25,-.04);
-            add('round',filter.x,y+.07,filter.z,.109,.117,.109,0x303534);
-          }
           rackBox(along,y+.41,0,cell-.05,.006,.44,0x9bc4bd,water);
           rackBox(along-.385,y+.22,.234,.014,.43,.016,0xacccc6);
           rackBox(along,y+.42,.23,cell-.05,.014,.019,0xcbe6dd);
           rackBox(along,y+.54,.12,cell-.10,.021,.05,0xe1f8ec,glow);
         }
+      }
+    }
+    if(section==='fish'){
+      const {gap,base,height,depth,back,fill}=fishTankDisplay;
+      const w=shelfCell(bay)-gap,front=back+depth,center=back+depth/2;
+      for(let i=0;i<bay.items.length;i++){
+        const {x,y}=shelfSlot(bay,i),bottom=bayShelfBase+y+base,top=bottom+height;
+        rackBox(x,bottom-.014,center,w+.016,.029,depth+.016,0x292e2b);
+        rackBox(x,bottom+.019,center,w-.024,.038,depth-.024,0x918473);
+        rackBox(x,bottom+height*fill,center,w-.016,.006,depth-.016,0x9bc4bd,water);
+        for(const end of [-1,1]){
+          const edge=x+end*(w/2-.004);
+          rackBox(edge,bottom+height/2,front-.003,.010,height,.011,0x8eaca5);
+          rackBox(edge,bottom+height/2,back+.003,.010,height,.011,0x6e9087);
+          rackBox(edge,top,center,.010,.012,depth,0xa4bdb2);
+        }
+        rackBox(x,top,front,w,.012,.012,0xa4bdb2);
+        rackBox(x,top,back,w,.012,.012,0x6e9087);
+        rackBox(x,top+.065,center,w-.15,.024,.12,iron);
+        rackBox(x,top+.052,center,w-.20,.008,.065,0xe1f8ec,glow);
+        rackBox(x-w*.33,bottom+.215,back+.066,.025,.38,.024,0x829f98);
+        const filter=bayPoint(bay,x-w*.33,back+.066);
+        add('round',filter.x,bottom+.091,filter.z,.10,.105,.10,0x303534);
       }
     }
     const signPosition=bayPoint(bay,0,.418);

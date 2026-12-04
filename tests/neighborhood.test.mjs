@@ -7,7 +7,7 @@ import {hardscapeItems} from '../src/studio-hardscape.js';
 import {studioSells} from '../src/studio-inventory.js';
 import {nachatSourceIds} from '../src/nachat-stock.js';
 import {scenarioTank,studioHabitatDemos} from '../src/habitat-demo.js';
-import {bayPoint,counter,shopLayout,townWalkable,townStart,townZone,shopFront} from '../src/neighborhood-layout.js';
+import {bayPoint,counter,shopLayout,townWalkable,townStart,townZone,shopFront,shelfSlot,shelfStep,shelfCell,fishTankDisplay} from '../src/neighborhood-layout.js';
 const stock=[...catalog,...studioStands,...studioSupplies,...hardscapeItems].filter(studioSells),layout=shopLayout(stock);
 test('all stock is on a shelf or in the owner catalog, and the three fish displays face open aisles',()=>{
   assert.deepEqual([...layout.bays.flatMap(b=>b.items),...layout.furniture].map(i=>i.id).sort(),stock.map(i=>i.id).sort());
@@ -19,6 +19,19 @@ test('all stock is on a shelf or in the owner catalog, and the three fish displa
     const aisle=bayPoint(bay,0,1.05);
     assert.ok(townWalkable(aisle.x,aisle.z,layout),bay.name);
     assert.equal(townWalkable(bay.x,bay.z,layout),false);
+  }
+});
+test('shop aquariums have clearance around every occupied slot',()=>{
+  const {gap,base,height,back,depth}=fishTankDisplay;
+  for(const bay of layout.bays.filter(b=>b.section==='fish')){
+    const tankWidth=shelfCell(bay)-gap;
+    assert.ok(tankWidth>0&&base+height<shelfStep(bay)&&back+depth<.40);
+    const slots=bay.items.map((_,i)=>shelfSlot(bay,i));
+    for(const [i,slot] of slots.entries()){
+      const next=slots[i+1];
+      if(next?.row===slot.row)assert.ok(next.x-slot.x-tankWidth>=.10);
+      assert.ok(Math.abs(slot.x)+tankWidth/2<bay.width/2);
+    }
   }
 });
 test('studio care scenarios show only fish from the Nachat catalog',()=>{
