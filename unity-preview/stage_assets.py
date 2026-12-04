@@ -17,7 +17,7 @@ FISH = (
 )
 
 
-def unity_glb(source: Path, dest: Path) -> None:
+def unity_glb(source: Path, dest: Path, skin: Path) -> None:
     data = source.read_bytes()
     magic, version, _ = struct.unpack_from('<4sII', data)
     json_size, json_type = struct.unpack_from('<I4s', data, 12)
@@ -42,6 +42,9 @@ def unity_glb(source: Path, dest: Path) -> None:
                 image.convert('RGBA').save(target, 'PNG')
                 converted[view_id] = target.getvalue()
         entry['mimeType'] = 'image/png'
+    if len(converted) != 1:
+        raise ValueError(f'Cần đúng một ảnh màu trong mẫu {source.name}')
+    skin.write_bytes(next(iter(converted.values())))
     for texture in document.get('textures', []):
         extensions = texture.get('extensions', {})
         if webp in extensions:
@@ -111,7 +114,7 @@ def main() -> None:
     textures(root / 'src/assets/town', texture_dir)
     for species, _ in FISH:
         name = f'nachat_{species}.glb'
-        unity_glb(root / 'public/fresh/models' / name, models / name)
+        unity_glb(root / 'public/fresh/models' / name, models / name, texture_dir / f'nachat_{species}.png')
 
 
 if __name__ == '__main__':

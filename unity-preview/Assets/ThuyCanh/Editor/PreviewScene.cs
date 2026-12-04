@@ -156,6 +156,19 @@ namespace ThuyCanh.Preview
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Models/{Species[index]}.glb");
             if (!prefab) throw new InvalidDataException($"glTFast chưa nhập được mẫu {Species[index]}.");
+            var skin = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/{Species[index]}.png");
+            if (!skin) throw new InvalidDataException($"Thiếu ảnh màu của {Species[index]}.");
+            var finish = AssetMaterial("Da " + Species[index], "Universal Render Pipeline/Lit");
+            finish.SetTexture("_BaseMap", skin);
+            finish.SetFloat("_Metallic", .04f);
+            finish.SetFloat("_Smoothness", .48f);
+            finish.SetFloat("_Cull", (float)CullMode.Off);
+            finish.SetFloat("_AlphaClip", 1f);
+            finish.SetFloat("_Cutoff", .32f);
+            finish.SetOverrideTag("RenderType", "TransparentCutout");
+            finish.renderQueue = (int)RenderQueue.AlphaTest;
+            finish.EnableKeyword("_ALPHATEST_ON");
+            EditorUtility.SetDirty(finish);
             var water = new GameObject("Vùng bơi").transform;
             water.SetParent(tank, false);
             water.localPosition = new Vector3(0, .256f, 0);
@@ -172,6 +185,7 @@ namespace ThuyCanh.Preview
                 foreach (var renderer in renderers)
                 {
                     bounds.Encapsulate(renderer.bounds);
+                    renderer.sharedMaterial = finish;
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                 }
@@ -341,6 +355,8 @@ namespace ThuyCanh.Preview
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "vn.thuycanh.preview");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         }
