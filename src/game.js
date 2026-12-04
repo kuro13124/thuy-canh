@@ -209,7 +209,7 @@ function applyHistory(history,events,now,rejectFuture,studio) {
       separateFurniture=true;
     }else if(event.type==='stockPurchase'){
       if(!studio)throw new Error('Kho đồ chỉ dùng trong Thủy Cảnh.');
-      const order=stockOrder(state,event.itemId,event.quantity);
+      const order=stockOrder(state,event.itemId,event.quantity,{historical:true});
       const item=studioItem(event.itemId);
       if(!separateFurniture&&item.kind==='stand')throw new Error('Phiên bản phòng cũ chưa bán kệ riêng.');
       if(event.amount!==order.amount||event.kind!==item.kind||event.tankId!==undefined)throw new Error('Đơn mua vào kho không hợp lệ.');

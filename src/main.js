@@ -15,7 +15,7 @@ import {schoolTarget,socialProfile} from './fish-care.js';
 import {communityPlan,communityAdvice} from './community-plan.js';
 import {quarantineDestinationIssue} from './fish-welfare.js';
 import {habitatPanel,shopFishInfo} from './habitat-panel.js';
-import {scenarioTank,habitatDemos} from './habitat-demo.js';
+import {scenarioTank,habitatDemos,studioHabitatDemos} from './habitat-demo.js';
 import {applyAdvancedCare,feedTankPortion,recruitLivebearers} from './advanced-care.js';
 import {addLifeFish} from './fish-life.js';
 import {lifePanel} from './care-controls.js';
@@ -38,6 +38,7 @@ import {mountAquarium,mountItemViewer} from './aquarium.js';
 import {icon,brand} from './icons.js';
 import {setAmbient,setAmbientVolume,setWaterSound,playBubbles} from './sound.js';
 import {displayModelId} from './nachat-fish.js';
+import {studioSells} from './studio-inventory.js';
 const $ = (q, el=document)=>el.querySelector(q);
 const num = n => new Intl.NumberFormat('vi-VN').format(n);
 const money = n => `${num(n)} ₫`;
@@ -70,8 +71,9 @@ let inventoryTab='stored',roomStockFilter='all',roomShopFilter='furniture',shopp
 let tankToolSource='',toolBuyReturn=null;
 let standFitTank='',roomStandFitTank='';
 const items=studio?{...baseItems,...studioStandsById,...hardscapeById,...studioSuppliesById}:baseItems;
-const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies]:catalog.filter(item=>!item.studioOnly);
+const merchandise=studio?[...catalog,...studioStands,...hardscapeItems,...studioSupplies].filter(studioSells):catalog.filter(item=>!item.studioOnly);
 const catalogTanks=merchandise.filter(item=>item.kind==='tank');
+const catalogFishCount=merchandise.filter(item=>item.kind==='fish').length;
 const groupNames={...baseGroups,stand:'Kệ đỡ',substrate:'Nền cát',rock:'Đá trang trí',supply:'Vật tư'};
 const socialNote=id=>{
   const p=socialProfile(id);
@@ -856,7 +858,7 @@ function renderShopGrid() {
   $('#shop-grid').innerHTML=found.map(shopCard).join('')||'<p class="empty-fish">Chưa tìm thấy vật phẩm phù hợp.</p>';
 }
 function renderShop() {
-  const groups=[['all','Tất cả'],['tank','Hồ · '+catalogTanks.length],['fish','Cá · '+Object.keys(species).length],['plant','Cây · 10'],['lamp','Đèn · 3'],['filter','Lọc · 5'],['media','Matrix']];
+  const groups=[['all','Tất cả'],['tank','Hồ · '+catalogTanks.length],['fish','Cá · '+catalogFishCount],['plant','Cây · 10'],['lamp','Đèn · 3'],['filter','Lọc · 5'],['media','Matrix']];
   if(studio){
     groups.splice(1,0,['furniture','Đồ phòng']);groups.splice(3,0,['stand','Kệ · '+studioStands.length],['food','Thức ăn']);
     groups.push(['hardscape','Đá & cát'],['supply','Vật tư']);
@@ -1015,10 +1017,11 @@ function showGoal() {
   `<form id="goal-form"><label for="goal-name">Tên mục tiêu</label><input id="goal-name" required maxlength="60" value="${esc(currentGoalName())}"><label for="goal-amount">Số tiền mục tiêu</label><div class="input-wrap"><input id="goal-amount" inputmode="numeric" maxlength="16" required value="${num(state.goal.amount)}"><span>₫</span></div><p class="form-error" role="alert"></p><button type="submit" class="primary full">${icon('Check',17)} Lưu mục tiêu</button></form>`);
 }
 const samples={
-  tank:{name:'Bể cá vàng',fish:['goldfish','goldfish'],plants:['anubias','java_fern','buce'],filterId:'internal',matrixCount:1,caption:'Hai chú cá vàng đuôi quạt bơi quanh cụm ráy và dương xỉ. Bạn có thể đổi bộ lọc để xem từng kiểu dòng trả.'},
+  tank:{name:'Bể cá vàng',fish:studio?['oranda','oranda']:['goldfish','goldfish'],plants:['anubias','java_fern','buce'],filterId:'internal',matrixCount:1,caption:`Hai chú cá vàng ${studio?'Oranda':'đuôi quạt'} bơi quanh cụm ráy và dương xỉ. Bạn có thể đổi bộ lọc để xem từng kiểu dòng trả.`},
   tank_long:{name:'Suối thủy sinh',fish:['swordtail','neon','swordtail','guppy','neon','neon','guppy','swordtail','neon','neon'],plants:['amazon_sword','java_fern','anubias','rotala','vallisneria','cryptocoryne','ludwigia','bacopa'],filterId:'hangon',matrixCount:2,caption:'Hồ có cả cá bảy màu trống và mái. Mở mục Cá con để ghép một cặp, gắn lưới và theo dõi lứa đầu tiên.'},
-  tank_bow:{name:'Hồ cá hổ',fish:['datnoid','neon','neon','neon'],plants:['amazon_sword','vallisneria','buce','cryptocoryne','java_fern'],filterId:'canister',matrixCount:3,caption:'Cá hổ vàng có thể ăn neon nhỏ. Thử cho cá ăn hoặc cho thời gian trôi qua để xem điều gì xảy ra trong hồ mẫu.'}
+  tank_bow:{name:studio?'Hồ cá tai tượng da beo':'Hồ cá hổ',fish:[studio?'oscar':'datnoid','neon','neon','neon'],plants:['amazon_sword','vallisneria','buce','cryptocoryne','java_fern'],filterId:'canister',matrixCount:3,caption:`${studio?baseItems.oscar.name:'Cá hổ vàng'} có thể ăn neon nhỏ. Thử cho cá ăn hoặc cho thời gian trôi qua để xem điều gì xảy ra trong hồ mẫu.`}
 };
+const demoChoices=studio?studioHabitatDemos:habitatDemos;
 const sampleRooms=new Map();
 const emptySamples=new Map();
 const showingEmpty=new Set();
@@ -1044,8 +1047,8 @@ function showDemo(id='tank_long') {
   const room=sampleRoom(id), contents=sampleContents(id), eco=contents.ecology;
   const last=eco.lastPredation, fedAt=Date.parse(room.tank.lastFedAt);
   const empty=showingEmpty.has(id);
-  const caption=room.scenario&&room.scenario!=='original'?habitatDemos[room.scenario]+'. Mở Chăm hồ chuyên sâu để theo dõi và dùng các nút thời gian để thử.':empty?'Bật bơm rồi thêm nguồn amoniac bằng nút “Khởi động chu trình không cá”. Cho thời gian trôi qua và mở bảng kiểm tra nước để theo dõi vi sinh xử lý amoniac, rồi nitrit.':sample.caption;
-  const detail=`<div class="sample-choices">${pills(Object.entries(samples).map(([key,s])=>[key,s.name]),id,'sample')}</div><h2 id="dialog-title">${items[id].name}</h2><p>${caption}</p><label class="scenario-field">Tình huống nuôi cá <select id="habitat-demo">${Object.entries(habitatDemos).map(([k,v])=>`<option value="${k}" ${(room.scenario||'original')===k?'selected':''}>${v}</option>`).join('')}</select></label>${sampleFilterSelect(room.tank.filterId)}
+  const caption=room.scenario&&room.scenario!=='original'?demoChoices[room.scenario]+'. Mở Chăm hồ chuyên sâu để theo dõi và dùng các nút thời gian để thử.':empty?'Bật bơm rồi thêm nguồn amoniac bằng nút “Khởi động chu trình không cá”. Cho thời gian trôi qua và mở bảng kiểm tra nước để theo dõi vi sinh xử lý amoniac, rồi nitrit.':sample.caption;
+  const detail=`<div class="sample-choices">${pills(Object.entries(samples).map(([key,s])=>[key,s.name]),id,'sample')}</div><h2 id="dialog-title">${items[id].name}</h2><p>${caption}</p><label class="scenario-field">Tình huống nuôi cá <select id="habitat-demo">${Object.entries(demoChoices).map(([k,v])=>`<option value="${k}" ${(room.scenario||'original')===k?'selected':''}>${v}</option>`).join('')}</select></label>${sampleFilterSelect(room.tank.filterId)}
     <div class="demo-tools"><div class="demo-clock"><span>Ngày ${Math.floor(room.hours/24)+1} · ${new Date(room.now).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'})} · ${room.tank.fish.length} cá</span><div class="sample-time"><button class="small-button" data-act="demo-care" data-value="half-hour">Qua 30 phút</button><button class="small-button" data-act="demo-care" data-value="advance-six">Qua 6 giờ</button><button class="small-button" data-act="demo-care" data-value="advance">Qua 1 ngày</button><button class="small-button" data-act="demo-care" data-value="week">Qua 7 ngày</button>${eco.fishLife?.brood?.nextAt?'<button class="small-button" data-act="demo-care" data-value="next-stage">Đến mốc lứa trứng</button>':''}${room.scenario==='schooling'?'<button class="small-button" data-act="demo-care" data-value="add-barb">Thêm tứ vân mẫu</button>':''}</div></div>
     <div class="demo-care-actions"><button class="small-button" data-act="demo-care" data-value="feed" ${(!room.tank.fish.length&&!visibleFry(eco))||foodUnavailable(eco)||room.now-fedAt<limits.feedIntervalMs?'disabled':''}>${foodUnavailable(eco)||'Cho ăn'}</button>
     <button class="small-button" data-act="demo-care" data-value="waste" ${eco.waste>0?'':'disabled'}>Hút cặn · ${Math.round(eco.waste)}%</button>
@@ -1127,6 +1130,7 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
   const group=merchandise.filter(i=>i.kind===item.kind&&!hasSupplyIcon(i)), n=group.findIndex(i=>i.id===id);
   const neighbor=step=>group[(n+group.length+step)%group.length].id;
   const sample=samples[sampleId], owned=ownership(item);
+  const canBuy=(!studio||studioSells(item))&&!(owned&&(!studio||['tank','stand'].includes(item.kind)));
   const sampleTank=sample?sampleRoom(sampleId).tank:null;
   const matrix=sampleTank?(sampleTank.filters[id]||0):(state.filters[id]||0);
   const viewWater=sampleTank?ecologyView(sampleTank).water:state.ecology?.water;
@@ -1147,8 +1151,8 @@ function showInspect(id, demonstrate=false, sampleId=modalKind==='inspect'?dialo
   modal('inspect',`<div class="viewer-stage ${item.color}"><div id="specimen"></div>${studio?'':`<span class="model-tag">${icon('Box',14)} MÔ HÌNH 3D</span>`}<span class="viewer-hint">${icon('Hand',14)} Kéo để xoay 360°</span></div>
     <div class="viewer-details"><div class="viewer-title-row"><div><h2 id="dialog-title">${item.name}</h2><em>${subtitle}</em></div><span class="qty">${label}</span></div><p>${item.description}</p>${sexSelect(id,sex,'inspect-sex')}${socialNote(id)}${fittings}${samples[sampleId]?`<button class="inline-action back-to-sample" data-act="sample" data-id="${sampleId}">‹ Về hồ mẫu</button>`:''}
     ${item.kind==='lamp'?`<button class="small-button try-lamp" data-act="try-lamp" data-id="${id}">Thử đèn trên hồ mẫu</button>`:''}${standFitDetails(item)}
-    ${placeAction}<div class="spec-controls">${group.length>1?`<div class="spec-page"><button class="small-button" aria-label="Mẫu trước" data-act="inspect" data-id="${neighbor(-1)}">‹</button><span>${n+1} / ${group.length}</span><button class="small-button" aria-label="Mẫu kế" data-act="inspect" data-id="${neighbor(1)}">›</button></div>`:'<span></span>'}
-    <button class="small-button" data-act="${owned&&(!studio||['tank','stand'].includes(item.kind))?'close':'buy'}" data-id="${id}">${owned&&(!studio||['tank','stand'].includes(item.kind))?'Đóng':`Mua · ${money(item.price)}`}</button></div></div>`,'viewer-modal');
+    ${placeAction}<div class="spec-controls">${n>=0&&group.length>1?`<div class="spec-page"><button class="small-button" aria-label="Mẫu trước" data-act="inspect" data-id="${neighbor(-1)}">‹</button><span>${n+1} / ${group.length}</span><button class="small-button" aria-label="Mẫu kế" data-act="inspect" data-id="${neighbor(1)}">›</button></div>`:'<span></span>'}
+    <button class="small-button" data-act="${canBuy?'buy':'close'}" data-id="${id}">${canBuy?`Mua · ${money(item.price)}`:'Đóng'}</button></div></div>`,'viewer-modal');
   dialog.dataset.backTo=sampleId||'';dialog.dataset.inspected=id;
   viewer=mountItemViewer($('#specimen'),item,{matrixCount:demonstrate?1:matrix,flowPercent,sex,withStand:!studio,
     blackFilm:studio?state.tanks[id]?.blackFilm:0});
@@ -1730,7 +1734,7 @@ document.addEventListener('change',e=>{
     const base=sampleRoom(id);
     showingEmpty.delete(id);
     if(scenario==='original')sampleRooms.delete(id);
-    else sampleRooms.set(id,{tank:scenarioTank(id,scenario,base.now),now:base.now,hours:0,scenario});
+    else sampleRooms.set(id,{tank:scenarioTank(id,scenario,base.now,studio),now:base.now,hours:0,scenario});
     const prefs=carePreferencesFor(id,true);prefs.habitatOpen=scenario!=='original';prefs.habitatTab=({waterlab:'minerals',isolation:'welfare',feeding:'welfare',planting:'planting',garden:'plants'})[scenario]||'fish';
     showDemo(id);return;
   }

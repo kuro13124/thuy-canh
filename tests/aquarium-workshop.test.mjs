@@ -72,7 +72,7 @@ test('new mechanical and biological media affect their own filtration properties
 test('siphoning requires the reusable tool and removes sediment with tank water',async()=>{
   const {game:g,buy,id,wait,reopen}=fixture();
   await buy(id);
-  await buy('goldfish',{inBag:false});
+  await buy('oranda',{inBag:false});
   await buy('supply_diet_fine');
   await g.feedSpoons(8,id);
   wait(.2);
@@ -95,7 +95,7 @@ test('siphoning requires the reusable tool and removes sediment with tank water'
 test('climate affects fish appetite and a chiller corrects a hot tank while preserving its fish',async()=>{
   const {game:g,buy,id,wait}=fixture();
   await buy(id);
-  await buy('goldfish',{inBag:false});
+  await buy('oranda',{inBag:false});
   await buy('supply_diet_fine');
   await g.habitat('setRoomClimate','summer',id);
   wait(30);
@@ -107,7 +107,7 @@ test('climate affects fish appetite and a chiller corrects a hot tank while pres
   await buy('supply_chiller');
   wait(72);
   assert.equal(g.getState().ecology.upkeep.temperature,23);
-  assert.equal(g.getState().fish[0],'goldfish');
+  assert.equal(g.getState().fish[0],'oranda');
   await buy('supply_diet_growth');
   assert.equal(g.getState().ecology.garden.food.remaining,12);
   await g.habitat('setDiet','fine',id);

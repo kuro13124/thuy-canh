@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createGameStore,studioBalance,catalog} from '../src/game.js';
 import {studioSupplies,supplyForCare} from '../src/studio-supplies.js';
 import {hardscapeItems} from '../src/studio-hardscape.js';
+import {studioSells} from '../src/studio-inventory.js';
 
 function setup(edition='studio',storage=new Map(),now=()=>new Date('2026-12-02T04:00:00Z')){
   const game=createGameStore({edition,now,indexedDB:null,locks:null,eventTarget:null,
@@ -10,6 +11,13 @@ function setup(edition='studio',storage=new Map(),now=()=>new Date('2026-12-02T0
   return game;
 }
 const drop=(game,id,tank='tank',point,options)=>game.placeFromInventory(id,tank,point,options);
+
+async function restoreRetiredFish(game,itemId,quantity){
+  const save=JSON.parse(game.exportSave());
+  const {at,day}=save.events.at(-1),item=catalog.find(({id})=>id===itemId);
+  save.events.push({type:'stockPurchase',id:`old-${itemId}`,at,day,itemId,kind:'fish',amount:item.price*quantity,quantity});
+  await game.importSave(JSON.stringify(save));
+}
 
 test('the register commits the complete cart once and leaves stock intact if any line fails',async()=>{
   const game=setup();
@@ -27,7 +35,7 @@ test('the register commits the complete cart once and leaves stock intact if any
 test('empty studio keeps every shop purchase in inventory until placed, even without a tank',async()=>{
   const storage=new Map(),g=setup('studio',storage);
   await g.startEcology();assert.deepEqual(g.getState().inventory,{});assert.equal(g.getState().activeTankId,null);
-  const store=[...catalog,...studioSupplies,...hardscapeItems];
+  const store=[...catalog,...studioSupplies,...hardscapeItems].filter(studioSells);
   for(const item of store){assert.equal(g.purchaseIssue(item.id),'');await g.buy(item.id);}
   await g.buy('anubias');await g.buy('matrix');await g.buy('guppy','fish-order');await g.buy('guppy','fish-order');
   const loaded=setup('studio',storage).getState();
@@ -37,6 +45,22 @@ test('empty studio keeps every shop purchase in inventory until placed, even wit
   await assert.rejects(g.buy('tank'));await assert.rejects(drop(g,'neon'));assert.equal(g.getState().inventory.neon,1);
   assert.equal(setup('savings',storage).getState().balance,0);
   await assert.rejects(setup('savings',storage).importSave(g.exportSave()));
+});
+
+test('retired fish stay in old saves and can be placed but cannot be bought again',async()=>{
+  const g=setup();
+  await g.buy('tank');await drop(g,'tank');
+  await restoreRetiredFish(g,'betta',2);
+  await drop(g,'betta');
+  const saved=g.exportSave();
+  const reopened=setup();await reopened.importSave(saved);
+  assert.deepEqual(reopened.getState().fish,['betta']);
+  assert.equal(reopened.getState().inventory.betta,1);
+  assert.match(reopened.purchaseIssue('betta'),/ngừng bán/);
+  await assert.rejects(reopened.buy('betta'),/ngừng bán/);
+  await assert.rejects(reopened.buyStock('betta',2),/ngừng bán/);
+  await assert.rejects(reopened.buyStockCart([{id:'oranda',quantity:1},{id:'betta',quantity:1}]),/ngừng bán/);
+  assert.equal(reopened.exportSave(),saved);
 });
 
 test('placing stock creates separate physical rooms, mounted equipment, plants at chosen spots and swimming fish',async()=>{
@@ -177,7 +201,7 @@ test('buying and introducing a school is atomic, with real fish records and no p
   const introduce=(id,n,key)=>g.placeFromInventory(id,'tank',null,{quantity:n,inBag:false},key);
   const max=g.getState().capacity,school=Math.min(6,max);
   for(const n of [0,1.5,7])await assert.rejects(introduce('neon',n));
-  await g.buyStock('betta',2);await assert.rejects(introduce('betta',2),/betta/);
+  await restoreRetiredFish(g,'betta',2);await assert.rejects(introduce('betta',2),/betta/);
   await g.buy('supply_quarantine');await drop(g,'supply_quarantine');
   await assert.rejects(drop(g,'neon','tank',null,{quantity:2,quarantine:true}),/từng con/);
   await g.buyStock('neon',25);await assert.rejects(introduce('neon',31));await assert.rejects(introduce('neon',max+1),/đầy/);
@@ -237,7 +261,7 @@ test('studio feeding uses chosen spoons exactly, including immediate second meal
 test('invalid studio placements and purchases do not change inventory, including on backup replay',async()=>{
   const g=setup();
   await g.buy('tank','first-before-start');await drop(g,'tank');
-  await g.buy('betta');await g.buy('betta');await drop(g,'betta');
+  await restoreRetiredFish(g,'betta',2);await drop(g,'betta');
   await assert.rejects(drop(g,'betta'));assert.equal(g.getState().inventory.betta,1);
   await g.buy('sand_dark');await drop(g,'sand_dark','tank',null,{coverage:'full'});
   await g.buy('rotala');await drop(g,'rotala','tank',{x:.2,z:.66});

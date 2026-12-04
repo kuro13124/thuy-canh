@@ -20,11 +20,14 @@ export const habitatDemos={
   growth:'Cá chạch hề lớn lên'
 };
 
-export function scenarioTank(id,scenario,now){
-  const fish={arrival:[],schooling:['tiger_barb','angelfish'],ground:['kuhli','cory_panda','cory_panda'],cave:['kribensis','kribensis'],discus:['discus','discus'],garden:['platy','platy'],growth:[],
-    waterlab:['guppy','guppy'],isolation:['neon','neon'],feeding:['zebra','zebra','cory_panda','kuhli'],
-    planting:['platy'],community:['goldfish','discus']}[scenario];
-  if(!fish)throw new Error('Hồ mẫu không tồn tại.');
+export const studioHabitatDemos=Object.fromEntries(Object.entries(habitatDemos).filter(([key])=>key!=='cave'));
+
+export function scenarioTank(id,scenario,now,studio=false){
+  const loach=studio?'shimadojou':'kuhli';
+  const fish={arrival:[],schooling:['tiger_barb','angelfish'],ground:[loach,'cory_panda','cory_panda'],cave:['kribensis','kribensis'],discus:['discus','discus'],garden:['platy','platy'],growth:[],
+    waterlab:['guppy','guppy'],isolation:['neon','neon'],feeding:['zebra','zebra','cory_panda',loach],
+    planting:['platy'],community:[studio?'oranda':'goldfish','discus']}[scenario];
+  if(!fish||(studio&&!Object.hasOwn(studioHabitatDemos,scenario)))throw new Error('Hồ mẫu không tồn tại.');
   const plants=scenario==='garden'?[]:scenario==='planting'?['anubias','vallisneria']:['java_fern','anubias'];
   const tank={id,fish,plants,filters:{hangon:2},filterId:'hangon',lastFedAt:null};
   startTankEcology(tank,now,true,5);

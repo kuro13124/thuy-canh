@@ -3,12 +3,14 @@ import {studioStandsById} from './stand-specs.js';
 import {isRoomFurniture,roomPlacementIssue,roomSuggestedPoint,recoverFurniture} from './studio-room-layout.js';
 import {purchaseIssue,stockingIssue,tankCapacity} from './tanks.js';
 import {isLivebearer} from './breeding.js';
+import {nachatSourceIds} from './nachat-stock.js';
 import {studioSuppliesById,installStudioSupply} from './studio-supplies.js';
 import {hardscapeById,hardscapeInstance,leavesRootsBare,needsSubstrate,sandAt,moveSandPatch,
   sandBagCapacity,availableSandPortions,adjustSandPortions} from './studio-hardscape.js';
 
 const store=Object.freeze({...itemsById,...studioStandsById,...studioSuppliesById,...hardscapeById});
 export const studioItem=id=>typeof id==='string'&&Object.hasOwn(store,id)?store[id]:null;
+export const studioSells=item=>item.kind!=='fish'||Object.hasOwn(nachatSourceIds,item.id);
 export function canPositionItem(id) {
   const kind=studioItem(id)?.kind;
   return ['tank','stand','plant','lamp','rock','substrate'].includes(kind)||id==='internal'||id==='hangon';
@@ -18,9 +20,10 @@ const validPosition=p=>p&&typeof p==='object'&&!Array.isArray(p)&&
 
 export const maxStudioQuantity=30;
 const validQuantity=n=>Number.isInteger(n)&&n>=1&&n<=maxStudioQuantity;
-export function stockIssue(state,id,quantity=1) {
+export function stockIssue(state,id,quantity=1,{historical=false}={}) {
   const item=studioItem(id);
   if(!item)return 'Vật phẩm này không có trong cửa hàng.';
+  if(!historical&&!studioSells(item))return 'Loài cá này đã ngừng bán trong Thủy Cảnh.';
   if(!Number.isSafeInteger(quantity)||quantity<1)return 'Số lượng mua phải là số nguyên dương.';
   if(!Number.isSafeInteger(state.spent+quantity*item.price)||!Number.isSafeInteger((state.inventory[id]||0)+quantity))return 'Số lượng vượt giới hạn lưu trữ của thiết bị.';
   if(isRoomFurniture(id)){
@@ -31,8 +34,8 @@ export function stockIssue(state,id,quantity=1) {
   return '';
 }
 
-export function stockOrder(state,id,quantity=1) {
-  const issue=stockIssue(state,id,quantity);if(issue)throw new Error(issue);
+export function stockOrder(state,id,quantity=1,options) {
+  const issue=stockIssue(state,id,quantity,options);if(issue)throw new Error(issue);
   const item=studioItem(id);
   return {type:'stockPurchase',itemId:id,kind:item.kind,amount:item.price*quantity,...(quantity>1?{quantity}:{})};
 }
