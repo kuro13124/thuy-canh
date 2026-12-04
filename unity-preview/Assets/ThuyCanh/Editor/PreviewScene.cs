@@ -32,7 +32,10 @@ namespace ThuyCanh.Preview
             if (!pipeline) throw new InvalidOperationException("Thiếu URP Mobile Render Pipeline Asset.");
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
-            QualitySettings.shadowDistance = 21f;
+            var rendering = new SerializedObject(pipeline);
+            rendering.FindProperty("m_MSAA").intValue = 2;
+            rendering.FindProperty("m_ShadowDistance").floatValue = 25f;
+            rendering.ApplyModifiedPropertiesWithoutUndo();
             QualitySettings.vSyncCount = 0;
             Directory.CreateDirectory(Materials);
             AssetDatabase.Refresh();
@@ -70,8 +73,9 @@ namespace ThuyCanh.Preview
             Box(shop, "Tường cuối", new Vector3(0, 1.57f, 11.19f), new Vector3(9.65f, 3.15f, .15f), stucco, true);
             Box(shop, "Trần", new Vector3(0, 3.22f, 5.57f), new Vector3(9.64f, .17f, 11.27f), pale);
             Box(shop, "Đà mặt tiền", new Vector3(0, 2.98f, 0), new Vector3(9.6f, .44f, .24f), green);
-            Box(shop, "Bảng hiệu sơn", new Vector3(0, 3.53f, -.16f), new Vector3(6.8f, 1.35f, .14f),
+            var signboard = Box(shop, "Bảng hiệu sơn", new Vector3(0, 3.53f, -.16f), new Vector3(6.8f, 1.35f, .14f),
                 Material("Bảng hiệu", 0xffffff, .48f, "fascia"));
+            signboard.transform.localRotation = Quaternion.Euler(0, 0, 180);
             for (int i = 0; i < 24; i++)
             {
                 var awning = Box(shop, "Tấm mái hiên", new Vector3((i - 11.5f) * .29f, 2.65f, -.66f),
@@ -126,7 +130,7 @@ namespace ThuyCanh.Preview
                         Box(tank, "Ống sủi", new Vector3(-.34f, .273f, -.24f), new Vector3(.019f, .395f, .022f), tube);
                         Box(tank, "Đèn hồ", new Vector3(0, .59f, 0), new Vector3(.72f, .026f, .11f), metal);
                         Box(tank, "Máng sáng", new Vector3(0, .574f, 0), new Vector3(.67f, .007f, .081f), shelfLamp);
-                        Box(tank, "Bảng tên", new Vector3(0, .004f, .339f), new Vector3(.74f, .066f, .018f),
+                        Box(tank, "Bảng tên", new Vector3(0, -.017f, .383f), new Vector3(.74f, .062f, .012f),
                             Material("Nhãn " + Species[index], 0xffffff, .39f, "label" + index));
                         AddFish(tank, index, row * 4 + col + side * 1.26f);
                     }
@@ -231,6 +235,17 @@ namespace ThuyCanh.Preview
                 lamp.color = new Color(.91f, .96f, 1f);
                 lamp.range = 5.37f;
                 lamp.intensity = 2.2f;
+            }
+            foreach (int side in new[] {-1, 1})
+            {
+                var lamp = new GameObject("Ánh sáng kệ cá").AddComponent<Light>();
+                lamp.type = LightType.Spot;
+                lamp.transform.position = new Vector3(side * 1.75f, 2.62f, 4.43f);
+                lamp.transform.LookAt(new Vector3(side * 3.27f, 1.34f, 4.53f));
+                lamp.color = new Color(.90f, .97f, 1f);
+                lamp.spotAngle = 109f;
+                lamp.range = 5f;
+                lamp.intensity = 4.6f;
             }
         }
 
