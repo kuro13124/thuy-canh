@@ -75,6 +75,7 @@ function landscapeMaterial(uniforms,kind){
 function skyMaterial(uniforms){
   return new ShaderMaterial({
     side:DoubleSide,depthWrite:false,uniforms,
+    userData:{unity:{mode:'sky'}},
     vertexShader:`varying vec3 ray;
       void main(){vec4 w=modelMatrix*vec4(position,1.);ray=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader:`varying vec3 ray;

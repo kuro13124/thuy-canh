@@ -127,6 +127,7 @@ export function waterVolume(tank,background,haze={value:0}){
   const near=tank.min.clone();near.y=tank.floor;
   return new ShaderMaterial({
     transparent:true,depthWrite:false,side:FrontSide,
+    userData:{unity:{mode:'water',color:[.13,.31,.28],alpha:.145}},
     uniforms:{boundMin:{value:near},boundMax:{value:far},haze,...background.uniforms},
     vertexShader:`varying vec3 point,eye,entry,face;
       void main(){point=position;eye=inverse(modelViewMatrix)[3].xyz;
@@ -147,6 +148,7 @@ export function waterVolume(tank,background,haze={value:0}){
 export function waterSurfaceMaterial(clock,circulation,slick,reflection,outlet,level,tank,background,haze={value:0}){
   const material=new MeshStandardMaterial({color:0xffffff,metalness:1,roughness:.064,
     transparent:true,depthWrite:false,side:DoubleSide});
+  material.userData.unity={mode:'water',color:[.25,.51,.54],alpha:.25};
   const lo=tank.min.clone();lo.y=tank.floor;
   const hi=tank.max.clone();hi.z+=tank.bow;
   material.forceSinglePass=true;

@@ -7,6 +7,12 @@
 .studio .modal{backdrop-filter:blur(17px) saturate(125%);-webkit-backdrop-filter:blur(17px) saturate(125%)}
 .studio .primary{background:linear-gradient(145deg,#d7fcfa,#a0dce1);color:#14333e;border:1px solid #efffff99;border-radius:999px}
 .studio .primary:disabled,.studio #tank-feed .feed:disabled{background:#33434d;color:#b0bec7}
+.unity-render-through{background:transparent!important}
+dialog.unity-render-through{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+dialog.unity-render-through::backdrop{background:transparent!important;backdrop-filter:none!important}
+body:has(>dialog.unity-render-through[open])>:not(dialog){visibility:hidden}
+dialog.unity-render-through :is(.viewer-details,.purchase-copy){background:#14282f}
+.unity-replaced-canvas{opacity:0}
 .studio-inventory-list{display:grid;gap:8px}
 .studio-search{border-radius:16px;padding:0 13px;color:#9dbbb3;gap:8px}
 .studio-search input{flex:1;border:0;min-width:0;background:transparent;color:#edf7f3;padding:12px 0;font:inherit}

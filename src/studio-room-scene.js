@@ -32,6 +32,7 @@ function batchSurfaces(group){
 
 function furnitureShadows(group,width,depth){
   const material=new ShaderMaterial({transparent:true,depthWrite:false,
+    userData:{unity:{mode:'shadow',color:[.06,.045,.03],alpha:.27}},
     vertexShader:`varying vec2 st;varying float solid;
       void main(){st=uv;solid=instanceColor.r;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 st;varying float solid;

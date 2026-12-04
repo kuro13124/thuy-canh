@@ -38,6 +38,7 @@ export function bindFinRays(geometry) {
 
 export function fishMaterial(source, id, clock, female) {
   const material = source.clone();
+  material.userData.unity={motion:(strokes.get(id)||cruise).toArray()};
   const photo = source.userData.nachat===true;
   const membrane = source.name.includes('RayMembrane');
   const part = photo ? 'photo' : !source.map ? 'bone' : membrane ? 'fin' : source.name.includes('TranslucentTissue') ? 'clear' : 'skin';

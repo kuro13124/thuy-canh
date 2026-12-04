@@ -48,7 +48,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class GameActivity extends Activity {
+public class GameActivity extends Activity {
     private AppEdition edition;
     private static final int OPEN_BACKUP = 40;
     private static final int SAVE_BACKUP = 41;
@@ -96,6 +96,7 @@ public final class GameActivity extends Activity {
         game = new WebView(this);
         game.setBackgroundColor(backdrop);
         root.addView(game, new FrameLayout.LayoutParams(-1, -1));
+        attachSceneSurface(root, game);
         setContentView(root);
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -157,6 +158,8 @@ public final class GameActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
     }
+
+    protected void attachSceneSurface(FrameLayout root, WebView game) {}
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);

@@ -26,6 +26,7 @@ import {hardscapeIds,makeRock,sandMaterial,sandField,updateSandGeometry,prepareS
 import {sandPouch} from './studio-sand-tool.js';
 import {renderResolution} from './render-resolution.js';
 import {displayModelId,prepareNachatFish} from './nachat-fish.js';
+import {unityRenderer} from './unity-renderer.js';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = THREE.MathUtils.clamp;
@@ -397,6 +398,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   const canvas=renderer.domElement;canvas.setAttribute('aria-label',description);
   canvas.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:grab;';host.append(canvas);
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,.0008,35);
+  const unity=unityRenderer(host,canvas,scene,camera,firstPerson);
   const controls=new OrbitControls(camera,canvas);
   if(firstPerson)controls.disconnect();
   controls.enableDamping=true;controls.dampingFactor=.13;controls.enablePan=false;
@@ -480,7 +482,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   const sizes=new ResizeObserver(resize);sizes.observe(host);resize();
   window.addEventListener('resize',resize);
   function visibilityChanged(){
-    if(document.hidden||!visible){cancelAnimationFrame(frame);frame=0;last=0;resolution.resetTiming();}
+    if(document.hidden||!visible){cancelAnimationFrame(frame);frame=0;last=0;resolution.resetTiming();unity?.leave();}
     else invalidate();
   }
   const visibility=new IntersectionObserver(entries=>{visible=entries.at(-1)?.isIntersecting??true;visibilityChanged();});visibility.observe(host);
@@ -499,7 +501,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
     dirty=false;draw(dt);if(!firstPerson)controls.update(dt);
     if(renderer.shadowMap.enabled&&now-lastShadow>104){renderer.shadowMap.needsUpdate=true;lastShadow=now;}
     if(firstPerson)scene.userData.poseForDraw?.(true);
-    try{renderer.render(scene,camera);}finally{if(firstPerson)scene.userData.poseForDraw?.(false);}
+    try{if(!unity?.tick(now))renderer.render(scene,camera);}finally{if(firstPerson)scene.userData.poseForDraw?.(false);}
     scheduleFrame();
   }
   scheduleFrame();
@@ -507,6 +509,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
   canvas.addEventListener('webglcontextlost',lost,{once:true});
   return {scene,camera,canvas,controls,shadow,frameModel,invalidate,setSurface,resize,setClimate,
     captureCubeFace(probe,face){
+      if(unity?.active)return;
       if(probe.coordinateSystem!==renderer.coordinateSystem){
         probe.coordinateSystem=renderer.coordinateSystem;probe.updateCoordinateSystem();
       }
@@ -529,7 +532,7 @@ function makeStage(host,viewer,description,contextLost,fishPortrait=false,roomMo
     dispose(){if(closed)return;closed=true;cancelAnimationFrame(frame);sizes.disconnect();visibility.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);controls.removeEventListener('change',orbitChanged);controls.dispose();
       window.removeEventListener('resize',resize);
       if(viewer)motionSetting().removeEventListener('change',updateMotion);
-      canvas.removeEventListener('webglcontextlost',lost);scene.environment=null;env.dispose();sun.shadow.dispose();releaseResources(scene);renderer.dispose();
+      canvas.removeEventListener('webglcontextlost',lost);unity?.leave();scene.environment=null;env.dispose();sun.shadow.dispose();releaseResources(scene);renderer.dispose();
       if(!renderer.getContext().isContextLost())renderer.forceContextLoss();canvas.remove();}
   };
 }

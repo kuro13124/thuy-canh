@@ -34,6 +34,7 @@ export function shopDisplays(root,layout,createModel,release,captureFace){
   const probe=new T.CubeCamera(.12,45,capture),reflectionMap={value:null},reflectionStrength={value:0};
   let probeZ=-Infinity,probeFace=6,nextCapture=0;
   const glass=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock,reflectionMap,reflectionStrength},
+    userData:{unity:{mode:'glass',color:[.24,.46,.44],alpha:.115}},
     vertexShader:`varying vec3 pt;varying vec3 facing;varying float level;
       void main(){vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
         pt=world.xyz;level=position.y/${height}+.5;facing=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
