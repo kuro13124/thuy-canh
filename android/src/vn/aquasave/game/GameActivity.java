@@ -1,6 +1,5 @@
 package vn.aquasave.game;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -8,7 +7,6 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -17,7 +15,6 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
-import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -52,8 +49,6 @@ public class GameActivity extends Activity {
     private AppEdition edition;
     private static final int OPEN_BACKUP = 40;
     private static final int SAVE_BACKUP = 41;
-    private static final int LOCATION_PERMISSION = 42;
-    private static final String WEATHER_HOST = "api.open-meteo.com";
     private static final String CSP = "default-src 'none'; script-src 'unsafe-inline'; "
             + "style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' data: blob:; "
             + "worker-src blob:; media-src data: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'";
@@ -61,8 +56,6 @@ public class GameActivity extends Activity {
     private WebView game;
     private boolean roomImmersive;
     private ValueCallback<Uri[]> importSelection;
-    private GeolocationPermissions.Callback locationSelection;
-    private String locationOrigin;
     private Uri pendingExport;
     private static long anchorWall, anchorElapsed;
     private static boolean clockReady;
@@ -101,6 +94,7 @@ public class GameActivity extends Activity {
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setGeolocationEnabled(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true); // Allows reading a URI explicitly chosen in the system picker.
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -108,28 +102,6 @@ public class GameActivity extends Activity {
         game.addJavascriptInterface(new GameBridge(), "AquaSaveAndroid");
         game.setWebViewClient(new LocalPageClient());
         game.setWebChromeClient(new WebChromeClient() {
-            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                Uri uri = Uri.parse(origin);
-                if (edition != AppEdition.STUDIO || !"https".equals(uri.getScheme()) || !edition.host.equals(uri.getAuthority())) {
-                    callback.invoke(origin, false, false);
-                    return;
-                }
-                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    callback.invoke(origin, true, false);
-                } else if (locationSelection == null) {
-                    locationSelection = callback;
-                    locationOrigin = origin;
-                    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
-                } else {
-                    callback.invoke(origin, false, false);
-                }
-            }
-
-            @Override public void onGeolocationPermissionsHidePrompt() {
-                locationSelection = null;
-                locationOrigin = null;
-            }
-
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
                 if (importSelection != null) importSelection.onReceiveValue(null);
@@ -161,16 +133,6 @@ public class GameActivity extends Activity {
 
     protected void attachSceneSurface(FrameLayout root, WebView game) {}
 
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode != LOCATION_PERMISSION || locationSelection == null) return;
-        GeolocationPermissions.Callback callback = locationSelection;
-        String origin = locationOrigin;
-        locationSelection = null;
-        locationOrigin = null;
-        callback.invoke(origin, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED, false);
-    }
-
     private boolean isPage(Uri uri) {
         return edition.page.equals(uri.buildUpon().fragment(null).build().toString());
     }
@@ -184,16 +146,10 @@ public class GameActivity extends Activity {
             Uri uri = request.getUrl();
             if (isPage(uri)) {
                 try {
-                    String policy = edition == AppEdition.STUDIO
-                            ? CSP.replace("connect-src 'self'", "connect-src 'self' https://" + WEATHER_HOST)
-                            : CSP;
                     return new WebResourceResponse("text/html", "utf-8", 200, "OK",
-                            Collections.singletonMap("Content-Security-Policy", policy), getAssets().open(edition.entryFile));
+                            Collections.singletonMap("Content-Security-Policy", CSP), getAssets().open(edition.entryFile));
                 } catch (IOException ignored) { }
             }
-            if (edition == AppEdition.STUDIO && !request.isForMainFrame() && "GET".equals(request.getMethod())
-                    && "https".equals(uri.getScheme()) && WEATHER_HOST.equals(uri.getAuthority())
-                    && "/v1/forecast".equals(uri.getPath())) return null;
             String assetPath = uri.getPath();
             if ("https".equals(uri.getScheme()) && edition.host.equals(uri.getAuthority())
                     && assetPath != null && assetPath.matches("/assets/fresh/(models/[a-z0-9_]+[.]glb|(thumbs|sets)/[a-z0-9_]+[.]webp)")) {
@@ -261,11 +217,6 @@ public class GameActivity extends Activity {
     }
 
     private final class GameBridge {
-        @JavascriptInterface public boolean locationAccess() {
-            return edition == AppEdition.STUDIO
-                    && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        }
-
         @JavascriptInterface public void setRoomImmersive(boolean entered) {
             if (edition == AppEdition.STUDIO) runOnUiThread(() -> setRoomMode(entered));
         }

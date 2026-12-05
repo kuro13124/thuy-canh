@@ -6,19 +6,17 @@ import './studio-apartment.css';
 import {catalog,createGameStore} from './game.js';
 import {icon} from './icons.js';
 import {roomZoomPreference,ROOM_ZOOM_MIN,ROOM_ZOOM_MAX} from './room-zoom.js';
-import {weatherLifetime} from './room-climate.js';
+import {daylightFromClock} from './room-climate.js';
 import {studioStands} from './stand-specs.js';
 import {isRoomFurniture,ROOM_DEPTH,ROOM_WIDTH,roomFootprints,roomPlacementIssue,roomSuggestedSupport} from './studio-room-layout.js';
-import {createRoomWeather} from './studio-weather.js';
 import {mountStudioRoom} from './studio-world.js';
 import {suppressWorldTapClick} from './studio-world-gestures.js';
 
 const $=selector=>document.querySelector(selector);
-const app=$('#app'),gate=$('#location-gate'),permission=$('#required-location'),dialog=$('#dialog');
+const app=$('#app'),dialog=$('#dialog');
 const native=window.AquaSaveAndroid;
 const game=createGameStore({edition:'studio'});
 const lens=roomZoomPreference(()=>localStorage);
-const now=()=>Number(native?.savingsTimeMillis?.())||Date.now();
 const tanks=catalog.filter(item=>item.kind==='tank');
 const furniture=Object.fromEntries([...tanks,...studioStands].map(item=>[item.id,item]));
 const asset=path=>window.AQUASAVE_ASSETS?.[path]??`./${path}`;
@@ -26,7 +24,7 @@ const sizeFormat=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:1});
 const placed=id=>state.tanks[id]??state.stands[id];
 const glassButton=(name,label,action)=>
   `<button class="apartment-glass apartment-icon" type="button" data-apartment="${action}" title="${label}" aria-label="${label}">${icon(name)}</button>`;
-let state=game.getState(),world,loaded=false,draft,group='tank',working=false,preparation,toastTimer,restoreJson;
+let state=game.getState(),world,loaded=false,draft,group='tank',working=false,toastTimer,restoreJson;
 
 function toast(message){
   const output=$('#toast');
@@ -249,33 +247,23 @@ function confirmRestore(json){
       <button class="apartment-primary" type="button" data-apartment="restore">Khôi phục</button></div>`;
 }
 
-async function applyWeather(report){
-  const until=report.fetched+weatherLifetime;
-  preparation??=game.startEcology().catch(error=>{preparation=null;throw error;});
-  await preparation;
-  const current=game.getState().roomWeather;
-  if(current?.target===report.ambient&&current.until===until&&current.humidity===report.humidity)return;
-  if(until<=now())throw new Error('Bản tin đã hết hạn.');
-  await game.setRoomWeather(report.ambient,undefined,{until,humidity:report.humidity});
+function updateDaylight(){
+  world?.setClimate?.({light:daylightFromClock(Date.now()),cloud:.2});
 }
 
-function weatherChanged(view){
-  gate.hidden=view.ready;app.hidden=!view.ready;
-  if(!view.ready){
-    world?.setPaused(true);
-    if(dialog.open)dialog.close();
-    permission.hidden=!view.canLocate;permission.disabled=view.pending;
-    permission.textContent=view.pending?'Đang kết nối…':view.canRefresh?'Thử tải thời tiết lại':'Cấp quyền vị trí';
-    $('#location-web').hidden=view.canLocate;
-    $('#location-status').textContent=view.status||(!view.canLocate?'Mở game trên trang HTTPS để cấp vị trí.':'');
-    return;
-  }
-  if(!world)mount();
+async function openRoom(){
+  // Clear the coordinates cached by releases that used a local forecast.
+  try{
+    localStorage.removeItem('thuy-canh.location-weather.v1');
+    localStorage.removeItem('thuy-canh.local-weather');
+  }catch{}
+  try{await game.startEcology();}
+  catch(error){console.error(error);toast('Chưa đọc được bản lưu trên thiết bị.');}
+  mount();
   world.setPaused(document.hidden);
-  world.setClimate?.(view);
+  updateDaylight();
 }
 
-const weather=createRoomWeather({apply:applyWeather,changed:weatherChanged,now});
 game.subscribe(next=>{
   state=next;
   if(!world)return;
@@ -284,18 +272,11 @@ game.subscribe(next=>{
   if(!$('#apartment-palette').hidden)palette(true);
   if(draft&&!working)syncDraft();
 });
-permission.addEventListener('click',()=>weather.view().canRefresh?weather.refresh(true):weather.locate());
-function updateWeather(force=false){
-  weather.checkPermission();
-  weatherChanged(weather.view());
-  weather.refresh(force);
-}
 document.addEventListener('visibilitychange',()=>{
-  world?.setPaused(document.hidden||!weather.view().ready);
-  if(!document.hidden)updateWeather();
+  world?.setPaused(document.hidden);
+  if(!document.hidden)updateDaylight();
 });
-window.addEventListener('online',()=>updateWeather(true));
-setInterval(updateWeather,30_000);
+setInterval(updateDaylight,60_000);
 
 document.addEventListener('click',async event=>{
   const button=event.target.closest('button[data-apartment]');
@@ -326,8 +307,6 @@ document.addEventListener('click',async event=>{
     try{
       closeEditor();
       await game.importSave(restoreJson);
-      const {report}=weather.view();
-      if(report)await applyWeather(report);
       restoreJson=null;dialog.close();toast('Đã nhập bản lưu.');
     }catch(error){button.disabled=false;toast(error.message);}
   }
@@ -348,5 +327,4 @@ window.thuyCanhBack=()=>{
   if(world&&!$('#apartment-palette').hidden){palette(false);return true;}
   return false;
 };
-weather.start();
-weatherChanged(weather.view());
+void openRoom();

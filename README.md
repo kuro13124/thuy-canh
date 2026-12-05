@@ -1,6 +1,6 @@
 # Thủy Cảnh
 
-Thủy Cảnh 4.2.0 mở thẳng vào phòng khách 3D để bạn tự chọn chỗ đặt hồ. Phòng dùng mẫu **Furnished Apartment Room v2 LOD0** của tevy với sàn gỗ, hai cửa sổ và bộ sofa. Tệp GLB trong game dùng kết cấu PNG để tải được trên trình duyệt lẫn Android. Tỉ lệ sàn được khớp với phòng cũ để giữ vị trí hồ đã lưu. [Mẫu gốc và giấy phép CC0 1.0](https://tevy.dev/models/apartment-room)
+Thủy Cảnh 4.2.1 mở thẳng vào phòng khách 3D để bạn tự chọn chỗ đặt hồ. Ánh sáng trong phòng thay đổi theo giờ trên thiết bị. Phòng dùng mẫu **Furnished Apartment Room v2 LOD0** của tevy với sàn gỗ, hai cửa sổ và bộ sofa. Tệp GLB trong game dùng kết cấu PNG để tải được trên trình duyệt lẫn Android. Tỉ lệ sàn được khớp với phòng cũ để giữ vị trí hồ đã lưu. [Mẫu gốc và giấy phép CC0 1.0](https://tevy.dev/models/apartment-room)
 
 1. Mở **Bố trí hồ** rồi chọn mẫu hồ. Bản xem trước xuất hiện trong phòng 3D.
 2. Chạm sàn hoặc kéo mẫu đến vị trí muốn đặt. Dùng hai nút xoay để chỉnh hướng rồi bấm **Đặt hồ**.
@@ -8,9 +8,9 @@ Thủy Cảnh 4.2.0 mở thẳng vào phòng khách 3D để bạn tự chọn c
 
 Dùng cần bên trái để đi, vuốt khoảng trống để nhìn và chụm hai ngón để thu phóng. **Tùy chọn phòng** cho phép khóa mức zoom, tải hoặc nhập bản lưu. Hồ, kệ và đàn cá trong bản lưu Thủy Cảnh tiếp tục dùng được; AquaSave dùng bản lưu riêng.
 
-- **Web và iPhone** · Mở [Thủy Cảnh trên GitHub Pages](https://kuro13124.github.io/thuy-canh/). Cấp quyền vị trí khi vào phòng lần đầu để tải thời tiết.
-- **Android** · Cài đè bằng [ThuyCanh.apk 4.2.0](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.2.0/ThuyCanh.apk). [Cách dựng APK Unity](./unity/README.md)
-- **HTML** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.2.0/ThuyCanh.html). Nếu trình duyệt chặn vị trí khi mở tệp, dùng bản HTTPS hoặc phục vụ tệp qua localhost.
+- **Web và iPhone** · Mở [Thủy Cảnh trên GitHub Pages](https://kuro13124.github.io/thuy-canh/).
+- **Android** · Cài đè bằng [ThuyCanh.apk 4.2.1](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.2.1/ThuyCanh.apk). [Cách dựng APK Unity](./unity/README.md)
+- **HTML** · Tải [ThuyCanh.html](https://github.com/kuro13124/thuy-canh/releases/download/thuy-canh-v4.2.1/ThuyCanh.html) rồi mở bằng trình duyệt.
 
 # AquaSave
 

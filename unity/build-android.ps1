@@ -76,10 +76,11 @@ $activity.SetAttribute('screenOrientation',$ns,'user')
 $activity.SetAttribute('windowSoftInputMode',$ns,'adjustResize')
 $application.SetAttribute('allowBackup',$ns,'false')
 $application.SetAttribute('usesCleartextTraffic',$ns,'false')
-if (!(@($manifest.manifest.'uses-permission') | Where-Object { $_ -and $_.GetAttribute('name',$ns) -eq 'android.permission.ACCESS_COARSE_LOCATION' })) {
-    $permission = $manifest.CreateElement('uses-permission')
-    $permission.SetAttribute('name',$ns,'android.permission.ACCESS_COARSE_LOCATION')
-    $manifest.manifest.InsertBefore($permission,$application) | Out-Null
+# A reused export may still declare the permissions of an earlier build.
+foreach ($permission in @($manifest.SelectNodes('/manifest/uses-permission'))) {
+    if ($permission.GetAttribute('name',$ns) -in @('android.permission.ACCESS_COARSE_LOCATION','android.permission.ACCESS_FINE_LOCATION','android.permission.ACCESS_BACKGROUND_LOCATION')) {
+        $manifest.manifest.RemoveChild($permission) | Out-Null
+    }
 }
 if (!$application.provider) {
     $provider = $manifest.CreateElement('provider')

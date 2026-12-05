@@ -35,13 +35,13 @@ namespace ThuyCanh.UnityGame
 
             PlayerSettings.productName = "Thủy Cảnh";
             PlayerSettings.companyName = "Thủy Cảnh";
-            PlayerSettings.bundleVersion = "4.2.0";
+            PlayerSettings.bundleVersion = "4.2.1";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "vn.thuycanh.aquarium");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
-            PlayerSettings.Android.bundleVersionCode = 30;
+            PlayerSettings.Android.bundleVersionCode = 31;
             PlayerSettings.Android.optimizedFramePacing = true;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
