@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Fishash",
+  "short_name": "Fishash",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101024",
+  "theme_color": "#101024",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./logo.jpg",
+      "sizes": "1280x1280",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
