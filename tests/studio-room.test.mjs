@@ -18,6 +18,29 @@ const move=(g,id,point)=>g.repositionItem(id,id,point);
 const collect=(g,id)=>g.recoverItem(id,id);
 const f=(x,z,rotation=0)=>({x,z,rotation});
 
+test('room furnishings are placed once without spending or replacing a stored aquarium',async()=>{
+  const memory=new Map(),g=store(memory),balance=g.getState().balance;
+  const stand='stand_long',id='tank_long',point=f(.31,.71,.4);
+  await assert.rejects(g.furnishRoom('guppy',point),/Chỉ đặt hồ/);
+  await assert.rejects(g.furnishRoom(stand,f(0,0)),/chạm tường/);
+  assert.deepEqual(g.getState().inventory,{});
+  await g.furnishRoom(stand,point,'qa-place-stand');
+  await g.furnishRoom(stand,point,'qa-place-stand');
+  await assert.rejects(g.furnishRoom(stand,f(.7,.7)));
+  await g.furnishRoom(id,{...point,standId:stand});
+  await g.setTankFilm(id,'back',true);
+  await collect(g,id);
+  await g.furnishRoom(id,f(.72,.68));
+  const state=store(memory).getState();
+  assert.equal(state.balance,balance);
+  assert.deepEqual(state.inventory,{});
+  assert.equal(state.tanks[id].blackFilm,tankFilmBit('back'));
+  assert.equal(state.tanks[id].standId,null);
+  assert.deepEqual(state.stands[stand].roomPosition,{x:.31,z:.71});
+  const restored=store();await restored.importSave(g.exportSave());
+  assert.deepEqual(restored.getState(),state);
+});
+
 test('suggested aquarium support prefers the nearest empty stand that fits the tank',()=>{
   const stand=(id,x,z,rotation)=>({id,roomPosition:{x,z},roomRotation:rotation});
   const state={stands:{

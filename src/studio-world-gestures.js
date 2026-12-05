@@ -92,3 +92,13 @@ export function bindRoomGestures(host,{look,zoomBy,tap,dragPlacement,endPlacemen
   };
 }
 
+export function suppressWorldTapClick(){
+  // A pointerup can open controls beneath the browser's ensuing click.
+  const pending=new AbortController(),opts={capture:true,once:true,signal:pending.signal};
+  window.addEventListener('click',event=>{
+    event.preventDefault();event.stopImmediatePropagation();pending.abort();
+  },opts);
+  window.addEventListener('pointerdown',()=>pending.abort(),opts);
+  setTimeout(()=>pending.abort(),450);
+}
+

@@ -215,9 +215,13 @@ function applyHistory(history,events,now,rejectFuture,studio) {
       if(event.amount!==order.amount||event.kind!==item.kind||event.tankId!==undefined)throw new Error('Đơn mua vào kho không hợp lệ.');
       state.inventory[item.id]=(state.inventory[item.id]||0)+(event.quantity??1);
       state.spent+=order.amount;state.transactions.push({...row,type:'purchase',itemId:item.id,kind:item.kind,amount:order.amount,label:item.name,...(order.quantity?{quantity:order.quantity}:{})});
-    }else if(event.type==='placeInventory'){
+    }else if(event.type==='placeInventory'||event.type==='furnishRoom'){
       if(!studio)throw new Error('Kho đồ chỉ dùng trong Thủy Cảnh.');
       const id=event.itemId,opts=event.options??{};
+      if(event.type==='furnishRoom'){
+        if(!separateFurniture||!isRoomFurniture(id))throw new Error('Chỉ thêm hồ hoặc kệ từ danh sách mẫu phòng.');
+        if(!state.inventory[id])state.inventory[id]=1;
+      }
       const issue=placementIssue(state,id,event.tankId,opts,event.position,false,!separateFurniture);if(issue)throw new Error(issue);
       const item=studioItem(id);
       const hardscape=item.kind==='rock'||item.kind==='substrate';
@@ -840,6 +844,16 @@ export function createGameStore({
     },
     placementIssue(id,tankId,options={},position){
       return studio?placementIssue(getState(),id,tankId,options,position):'Kho đồ chỉ dùng trong Thủy Cảnh.';
+    },
+    furnishRoom(id,position,requestId){
+      const point=position&&{...position};
+      return change(requestId,state=>{
+        if(!studio||!isRoomFurniture(id))throw new Error('Chỉ đặt hồ hoặc kệ trong phòng.');
+        const available=state.inventory[id]?state:{...state,inventory:{...state.inventory,[id]:1}};
+        const issue=placementIssue(available,id,id,{},point,false);
+        if(issue)throw new Error(issue);
+        return {type:'furnishRoom',itemId:id,tankId:id,position:point};
+      });
     },
     placeFromInventory(id,tankId,position,options={},requestId){
       // Capture the editor's stroke before the inventory write waits for its lock.

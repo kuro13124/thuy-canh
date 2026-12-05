@@ -17,7 +17,7 @@ export function poseMatrix(piece){
   return new Matrix4().makeRotationY(piece.rotation).setPosition(worldPoint(piece.position,piece.height));
 }
 
-export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,onZoomChange,walkable}={}) {
+export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,onZoomChange,walkable,startPose}={}) {
   const {camera,canvas}=stage;
   camera.rotation.order='YXZ';
   camera.near=.007;camera.far=96;
@@ -49,7 +49,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
   }
   function getPose(){const p=camera.position;return {x:p.x,y:p.y,z:p.z,yaw,pitch,fov:camera.fov};}
   function reset(){
-    setPose({x:1.02,y:roomEyeHeight,z:ROOM_DEPTH/2-.17,yaw:.53,pitch:-.43});
+    setPose(startPose??{x:1.02,y:roomEyeHeight,z:ROOM_DEPTH/2-.17,yaw:.53,pitch:-.43});
   }
   function aim(target,id,close,headroom=0){
     if(!target)return reset();
@@ -58,8 +58,9 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
     const span=clamp((footprint?.width??.50)/Math.max(.61,camera.aspect),.45,1.48);
     const distance=close?span*.97+headroom:Math.max(span*1.35,1.25);
     const preferred=v(Math.sin(target.rotation+.18),0,Math.cos(target.rotation+.18));
-    let best=null;
-    for(let i=0;i<12;i++){
+    let best=!close&&startPose&&Math.hypot(camera.position.x-p.x,camera.position.z-p.z)>=.68
+      ?camera.position.clone():null;
+    for(let i=0;!best&&i<12;i++){
       const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/6;
       const dir=preferred.clone().applyAxisAngle(v(0,1,0),offset);
       const eye=p.clone().addScaledVector(dir,distance);
@@ -118,7 +119,7 @@ export function firstPersonCamera(stage,fixtures,{zoom=1,isZoomLocked=()=>false,
       }
       const held=key=>Array.from(keys).some(code=>keymap[code]===key);
       const x=side+Number(held('east'))-Number(held('west')),z=forward+Number(held('north'))-Number(held('south'));
-      if(x||z){const speed=walkable&&camera.position.z>ROOM_DEPTH/2?2.25:.88;const s=dt*speed/Math.max(1,Math.hypot(x,z));walk(x*s,z*s);}
+      if(x||z){const s=dt*.88/Math.max(1,Math.hypot(x,z));walk(x*s,z*s);}
     },
     dispose(){stop();canvas.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',stop);}
   };

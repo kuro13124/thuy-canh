@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const mainTag = /<script\b(?=[^>]*\bsrc\s*=\s*['"]\/src\/main\.js['"])[^>]*>\s*<\/script\s*>/i;
+const mainTag = /<script\b(?=[^>]*\bsrc\s*=\s*['"]\/src\/(?:main|studio-apartment-app)\.js['"])[^>]*>\s*<\/script\s*>/i;
+const studioOnly = process.argv.includes('--studio');
 
 async function encodeAsset(assetPath) {
   const bytes = await readFile(path.join(root, 'public', assetPath));
@@ -23,8 +24,11 @@ async function readLicense(name) {
 const [bundle, assets, licenses] = await Promise.all([
   build({
     absWorkingDir: root,
-    entryPoints: ['src/main.js'],
-    outfile: 'aquasave.js',
+    entryPoints: {
+      ...(!studioOnly&&{aquasave:'src/main.js'}),
+      'thuy-canh':'src/studio-apartment-app.js',
+    },
+    outdir: 'bundles',
     bundle: true,
     format: 'iife',
     platform: 'browser',
@@ -48,12 +52,13 @@ const [bundle, assets, licenses] = await Promise.all([
 
 async function buildEdition(studio) {
   const files=studio?studioAssetPaths:assetPaths;
+  const name=studio?'thuy-canh':'aquasave';
   const template=await readFile(path.join(root,studio?'thuy-canh.html':'index.html'),'utf8');
   if (!mainTag.test(template) || !/<\/head\s*>/i.test(template)) {
-    throw new Error('index.html cần có thẻ head và script /src/main.js.');
+    throw new Error('Mẫu HTML cần có thẻ head và thẻ script của ứng dụng.');
   }
-  const js = bundle.outputFiles.find(file => file.path.endsWith('.js'))?.text;
-  const css = bundle.outputFiles.find(file => file.path.endsWith('.css'))?.text;
+  const js = bundle.outputFiles.find(file => path.basename(file.path)===`${name}.js`)?.text;
+  const css = bundle.outputFiles.find(file => path.basename(file.path)===`${name}.css`)?.text;
   if (!js || !css) throw new Error('Bản dựng cần có cả JavaScript và CSS.');
 
   function makePage(embedded) {
@@ -108,5 +113,5 @@ async function buildEdition(studio) {
   console.log(`mobile/ · ứng dụng web cài lên điện thoại · ${version}`);
 
 }
-if(!process.argv.includes('--studio'))await buildEdition(false);
+if(!studioOnly)await buildEdition(false);
 await buildEdition(true);

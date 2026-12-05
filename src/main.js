@@ -34,6 +34,7 @@ import {tankFilmFaces,tankFilmBit} from './tank-film.js';
 import {setTankPump,rinseTankFilter,changeTankWater,primeTankCycle} from './water.js';
 import {startTankEcology,advanceTankEcology,armTankHunt,cleanTankEcology,ecologyView} from './ecology.js';
 import {mountStudioRoom} from './studio-world.js';
+import {suppressWorldTapClick} from './studio-world-gestures.js';
 import {mountAquarium,mountItemViewer} from './aquarium.js';
 import {icon,brand} from './icons.js';
 import {setAmbient,setAmbientVolume,setWaterSound,playBubbles} from './sound.js';
@@ -441,14 +442,6 @@ function ensureStudioRoom(slot){
     aquarium.setState(state);
   }
   return aquarium;
-}
-function suppressWorldTapClick(){
-  // The dialog opens on pointerup. Prevent the synthesized click from
-  // activating whichever control the new dialog places under the release.
-  const pending=new AbortController(),opts={capture:true,once:true,signal:pending.signal};
-  window.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();pending.abort();},opts);
-  window.addEventListener('pointerdown',()=>pending.abort(),opts);
-  setTimeout(()=>pending.abort(),450);
 }
 function prepareGame(){
   return gamePreparation??=game.startEcology().catch(error=>{gamePreparation=null;throw error;});
