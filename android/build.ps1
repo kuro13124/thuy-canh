@@ -3,13 +3,15 @@ param(
     [string] $Jdk = $env:JAVA_HOME,
     [string] $Html,
     [string] $Output,
-    [switch] $Studio
+    [switch] $Studio,
+    [switch] $Fishash
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
-$application = if ($Studio) {'ThuyCanh'} else {'AquaSave'}
-$manifest = if ($Studio) {'ThuyCanhManifest.xml'} else {'AndroidManifest.xml'}
-if (!$Html) { $Html = if ($Studio) { Join-Path $project 'mobile/thuy-canh/game.html' } else { Join-Path $project 'mobile/game.html' } }
+if ($Studio -and $Fishash) { throw 'Chọn một ứng dụng để đóng gói.' }
+$application = if ($Fishash) {'Fishash'} elseif ($Studio) {'ThuyCanh'} else {'AquaSave'}
+$manifest = if ($Fishash) {'FishashManifest.xml'} elseif ($Studio) {'ThuyCanhManifest.xml'} else {'AndroidManifest.xml'}
+if (!$Html) { $Html = if ($Fishash) { Join-Path $project 'dist/fishash/Fishash.html' } elseif ($Studio) { Join-Path $project 'mobile/thuy-canh/game.html' } else { Join-Path $project 'mobile/game.html' } }
 if (!$Output) { $Output = Join-Path $project ($application + '.apk') }
 $unityRoots = Get-ChildItem 'C:/Program Files/Unity/Hub/Editor' -Directory -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | ForEach-Object {Join-Path $_.FullName 'Editor/Data/PlaybackEngines/AndroidPlayer'}
@@ -39,24 +41,34 @@ function Run-Tool([string] $Program, [string[]] $Arguments) {
 try {
     New-Item -ItemType Directory -Force -Path $stage,"$stage/assets","$stage/classes","$stage/dex",$secrets | Out-Null
     Copy-Item -LiteralPath $htmlFile -Destination "$stage/assets/$application.html"
-    Run-Tool "$tools/aapt2.exe" @('compile','--dir',"$PSScriptRoot/res",'-o',"$stage/resources.zip")
+    $resources = "$PSScriptRoot/res"
+    if ($Fishash) {
+        $resources = "$stage/res"
+        New-Item -ItemType Directory -Force -Path "$resources/drawable-nodpi" | Out-Null
+        Copy-Item -LiteralPath "$project/public/fishash/logo.jpg" -Destination "$resources/drawable-nodpi/fishash.jpg"
+    }
+    Run-Tool "$tools/aapt2.exe" @('compile','--dir',$resources,'-o',"$stage/resources.zip")
     Run-Tool "$tools/aapt2.exe" @('link','-o',"$stage/unsigned.apk",'-I',$platform,'--manifest',"$PSScriptRoot/$manifest",'-A',"$stage/assets","$stage/resources.zip")
     # JDK jar writes portable forward slashes for nested files on Windows.
     # Android AssetManager uses those exact ZIP paths when opening GLBs and thumbnails.
-    Copy-Item -LiteralPath (Join-Path (Split-Path $htmlFile) 'fresh') -Destination "$stage/assets/fresh" -Recurse
+    if (!$Fishash) { Copy-Item -LiteralPath (Join-Path (Split-Path $htmlFile) 'fresh') -Destination "$stage/assets/fresh" -Recurse }
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src" -Recurse -Filter '*.java' -File | ForEach-Object {$_.FullName})
     Run-Tool "$Jdk/bin/javac.exe" (@('--release','8','-encoding','UTF-8','-classpath',$platform,'-d',"$stage/classes") + $sources)
     Run-Tool "$Jdk/bin/jar.exe" @('--create','--file',"$stage/classes.jar",'-C',"$stage/classes",'.')
     Run-Tool $java @('-cp',"$tools/lib/d8.jar",'com.android.tools.r8.D8','--min-api','26','--lib',$platform,'--output',"$stage/dex","$stage/classes.jar")
-    Run-Tool "$Jdk/bin/jar.exe" @('--update','--file',"$stage/unsigned.apk",'-C',"$stage/dex",'classes.dex','-C',$stage,'assets/fresh')
+    $archive = @('--update','--file',"$stage/unsigned.apk",'-C',"$stage/dex",'classes.dex')
+    if (!$Fishash) { $archive += @('-C',$stage,'assets/fresh') }
+    Run-Tool "$Jdk/bin/jar.exe" $archive
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $packed = [IO.Compression.ZipFile]::OpenRead("$stage/unsigned.apk")
-    try {
-        foreach ($file in Get-ChildItem -LiteralPath "$stage/assets/fresh" -Recurse -File) {
-            $entryName = $file.FullName.Substring($stage.Length + 1).Replace('\','/')
-            if (!$packed.GetEntry($entryName)) {throw "Missing Android asset: $entryName"}
-        }
-    } finally { $packed.Dispose() }
+    if (!$Fishash) {
+        $packed = [IO.Compression.ZipFile]::OpenRead("$stage/unsigned.apk")
+        try {
+            foreach ($file in Get-ChildItem -LiteralPath "$stage/assets/fresh" -Recurse -File) {
+                $entryName = $file.FullName.Substring($stage.Length + 1).Replace('\','/')
+                if (!$packed.GetEntry($entryName)) {throw "Missing Android asset: $entryName"}
+            }
+        } finally { $packed.Dispose() }
+    }
     Run-Tool "$tools/zipalign.exe" @('-f','4',"$stage/unsigned.apk","$stage/aligned.apk")
 
     if (!(Test-Path -LiteralPath $passwordFile)) {

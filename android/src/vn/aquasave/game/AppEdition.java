@@ -5,7 +5,8 @@ import android.content.Context;
 /** Each installed application has its own web origin, Android sandbox, and backup format. */
 enum AppEdition {
     SAVINGS("AquaSave", "appassets.androidplatform.net", "aqua-savings"),
-    STUDIO("ThuyCanh", "studio.androidplatform.net", "thuy-canh");
+    STUDIO("ThuyCanh", "studio.androidplatform.net", "thuy-canh"),
+    FISHASH("Fishash", "fishash.androidplatform.net", "fishash");
 
     final String filePrefix;
     final String host;
@@ -22,6 +23,8 @@ enum AppEdition {
     }
 
     static AppEdition of(Context context) {
-        return "vn.thuycanh.aquarium".equals(context.getPackageName()) ? STUDIO : SAVINGS;
+        String packageName = context.getPackageName();
+        if ("vn.fishash.space".equals(packageName)) return FISHASH;
+        return "vn.thuycanh.aquarium".equals(packageName) ? STUDIO : SAVINGS;
     }
 }

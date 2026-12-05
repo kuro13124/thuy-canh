@@ -1,5 +1,6 @@
 # Thủy Cảnh
 
+[Fishash](./docs/fishash.md) là nhánh game bố trí hồ cá trong không gian 4D.
 Thủy Cảnh là game nuôi cá nước ngọt trên điện thoại. Nhà số 12 có sân vườn, mái hiên và phòng đặt hồ. Tiệm cá nằm bên kia đường. Ví của phòng luôn đầy ở mức 999.999.999.999 ₫. Tiến trình được lưu riêng với AquaSave.
 
 **Bản Android 4.0.** Unity dựng cảnh khu phố, tiệm cá, phòng bố trí và các khung xem 3D. Bạn có thể cài đè lên Thủy Cảnh 3.2.2 để tiếp tục dùng hồ, đàn cá và kho đồ hiện có. [Cách dựng APK Unity](./unity/README.md)

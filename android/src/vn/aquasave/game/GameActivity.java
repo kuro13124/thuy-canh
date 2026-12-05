@@ -72,7 +72,8 @@ public class GameActivity extends Activity {
         edition = AppEdition.of(this);
         initializeSavingsClock(this);
         FrameLayout root = new FrameLayout(this);
-        int backdrop = edition == AppEdition.STUDIO ? Color.rgb(12, 25, 37) : Color.rgb(11, 18, 32);
+        int backdrop = edition == AppEdition.FISHASH ? Color.rgb(16, 16, 36)
+                : edition == AppEdition.STUDIO ? Color.rgb(12, 25, 37) : Color.rgb(11, 18, 32);
         if (edition == AppEdition.STUDIO) {
             if (Build.VERSION.SDK_INT < 35) {
                 getWindow().setStatusBarColor(backdrop);
@@ -376,7 +377,7 @@ public class GameActivity extends Activity {
     private void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     private void handleBack() {
-        game.evaluateJavascript("(function(){if(window.thuyCanhBack && window.thuyCanhBack())return true;var d=document.querySelector('dialog[open]');"
+        game.evaluateJavascript("(function(){if(window.fishashBack && window.fishashBack())return true;if(window.thuyCanhBack && window.thuyCanhBack())return true;var d=document.querySelector('dialog[open]');"
                 + "if(d){d.close();return true;}if(document.body.classList.contains('in-tank')){"
                 + "document.querySelector('[data-act=expand]').click();return true;}return false;})()", result -> {
             if ("true".equals(result)) return;
